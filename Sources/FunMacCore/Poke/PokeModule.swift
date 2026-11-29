@@ -19,6 +19,7 @@ public final class PokeModule: FunModule {
     private let tapper: EventTapping
     private let trusted: () -> Bool
     private let playSound: @MainActor (Double) -> Void
+    private let cursorHider: CursorHiding?
     private var context: ActionContext?
     private var engine: PokeEngine?
     private var presentation: PresentationMode?
@@ -30,20 +31,24 @@ public final class PokeModule: FunModule {
     public private(set) var hotkeyError: String?
     public private(set) var presentationError: String?
 
-    public convenience init(defaults: UserDefaults = .standard) {
-        self.init(defaults: defaults, tapper: CGEventTapper(), trusted: { AXIsProcessTrusted() })
+    public convenience init(defaults: UserDefaults = .standard, cursorHider: CursorHiding = SystemCursorHider()) {
+        self.init(
+            defaults: defaults, tapper: CGEventTapper(), trusted: { AXIsProcessTrusted() }, cursorHider: cursorHider
+        )
     }
 
     init(
         defaults: UserDefaults,
         tapper: EventTapping,
         trusted: @escaping () -> Bool,
-        playSound: @escaping @MainActor (Double) -> Void = PokeSound.play
+        playSound: @escaping @MainActor (Double) -> Void = PokeSound.play,
+        cursorHider: CursorHiding? = nil
     ) {
         self.defaults = defaults
         self.tapper = tapper
         self.trusted = trusted
         self.playSound = playSound
+        self.cursorHider = cursorHider
         settings = PokeSettings.load(from: defaults)
     }
 
@@ -76,7 +81,7 @@ public final class PokeModule: FunModule {
         self.context = context
         engine = PokeEngine(overlays: context.overlays, settings: { [weak self] in
             self?.settings ?? PokeSettings()
-        }, cursorHider: SystemCursorHider(), onClick: { [weak self] in
+        }, cursorHider: cursorHider, onClick: { [weak self] in
             guard let self, settings.soundEnabled else { return }
             playSound(settings.volume)
         })
