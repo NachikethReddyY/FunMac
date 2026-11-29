@@ -83,7 +83,7 @@ public final class OverlayService: OverlayServing {
             panel.isOpaque = false
             panel.hasShadow = false
             panel.level = overlay.level == .aboveApps
-                ? .screenSaver
+                ? NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
                 : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
             panel.sharingType = .readOnly

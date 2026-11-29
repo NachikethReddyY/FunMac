@@ -26,8 +26,9 @@ public final class PokeEngine {
     private var impactExpiry: Task<Void, Never>?
     private var globalMonitor: Any?
     private var localMonitor: Any?
+    private var pollTimer: Timer?
 
-    public var isMonitoring: Bool { globalMonitor != nil || localMonitor != nil }
+    public var isMonitoring: Bool { globalMonitor != nil || localMonitor != nil || pollTimer != nil }
 
     public convenience init(overlays: OverlayServing, settings: @escaping () -> PokeSettings) {
         self.init(overlays: overlays, settings: settings, onClick: {})
@@ -65,6 +66,17 @@ public final class PokeEngine {
             Task { @MainActor in self?.receive(event) }
             return event
         }
+        // System UI such as the Cmd-Tab switcher swallows mouse-move events, so
+        // also follow the pointer by polling its position.
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let location = NSEvent.mouseLocation
+                if location != self.state.position { self.state.position = location }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
     }
 
     public func stop() {
@@ -72,6 +84,8 @@ public final class PokeEngine {
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         globalMonitor = nil
         localMonitor = nil
+        pollTimer?.invalidate()
+        pollTimer = nil
         impactExpiry?.cancel()
         impactExpiry = nil
         state.impacts = ImpactBurstBuffer()
