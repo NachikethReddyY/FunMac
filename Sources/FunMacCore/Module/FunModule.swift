@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 public struct KeyCombo: Hashable, Codable {
     public var keyCode: UInt32
@@ -27,7 +28,10 @@ public struct FunAction {
 }
 
 @MainActor public protocol HotkeyServing {}
-@MainActor public protocol OverlayServing {}
+@MainActor public protocol OverlayServing {
+    func show<V: View>(id: String, level: OverlayLevel, @ViewBuilder content: @escaping (ScreenInfo) -> V)
+    func hide(id: String)
+}
 
 @MainActor public protocol ActionContext {
     var hotkeys: HotkeyServing { get }
@@ -51,4 +55,7 @@ struct EmptyActionContext: ActionContext {
 }
 
 @MainActor private struct EmptyHotkeyService: HotkeyServing {}
-@MainActor private struct EmptyOverlayService: OverlayServing {}
+@MainActor private struct EmptyOverlayService: OverlayServing {
+    func show<V: View>(id: String, level: OverlayLevel, @ViewBuilder content: @escaping (ScreenInfo) -> V) {}
+    func hide(id: String) {}
+}
