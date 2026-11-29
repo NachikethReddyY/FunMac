@@ -14,6 +14,9 @@ public struct ClickRateTracker {
 
     public init() {}
 
+    /// Clicks in the one-second window ending at the most recently recorded click.
+    public var clicksInLastSecond: Int { clickTimes.count }
+
     /// Records a click and returns the current boost, 0 ... 0.5.
     ///
     /// One click is just a click (0); each additional click in the last
@@ -21,7 +24,7 @@ public struct ClickRateTracker {
     public mutating func record(at time: TimeInterval) -> Double {
         clickTimes.append(time)
         clickTimes.removeAll { time - $0 > Self.window }
-        let clicks = Double(clickTimes.count)
+        let clicks = Double(clicksInLastSecond)
         return min(Self.maxBoost, 0.1 * (clicks - 1))
     }
 }

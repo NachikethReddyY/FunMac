@@ -28,3 +28,16 @@ import Testing
     let boost = tracker.record(at: 1.6)
     #expect(boost == 0)
 }
+
+@Test func testRecentClickCountIncludesTheOneSecondBoundary() {
+    var tracker = ClickRateTracker()
+    #expect(tracker.clicksInLastSecond == 0)
+    _ = tracker.record(at: 0)
+    _ = tracker.record(at: 0.25)
+    _ = tracker.record(at: 1)
+    #expect(tracker.clicksInLastSecond == 3)
+    _ = tracker.record(at: 1.125)
+    #expect(tracker.clicksInLastSecond == 3)
+    _ = tracker.record(at: 2.25)
+    #expect(tracker.clicksInLastSecond == 1)
+}
