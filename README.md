@@ -4,25 +4,33 @@ One menu bar icon that is a hub for lots of small, fun Mac mini-apps.
 Click the icon for a quick panel; expand it into a full desktop-style
 window where the mini-apps live. Install only the ones you want.
 
-> Status: **design phase.** No code yet. See [docs/DESIGN.md](docs/DESIGN.md).
+## Build and run
 
-## Idea in one paragraph
+On macOS 15 or later with the Swift toolchain, run:
 
-Instead of shipping and maintaining many tiny Mac apps, FunMac is a
-single host app. Each mini-app is a self-contained **module** that plugs
-into the host, gets its own icon (SF Symbols), and can be turned on or
-off. The host handles the menu bar item, the panel, the expanded window,
-settings, and persistence.
+```sh
+./scripts/build.sh
+open build/FunMac.app
+```
 
-## Roadmap
+Enable Poke in the menu bar panel. Press **⌃⌥P** to toggle the pointer
+overlay or **⌃⌥T** to toggle Presentation Mode. To change Poke settings,
+expand the panel and select Poke in the sidebar.
 
-1. Design doc (this repo, now)
-2. Bare-bones shell: menu bar icon, popover panel, expand to window
-3. Module system with 2-3 sample modules
-4. Settings, module on/off, launch at login
-5. Real mini-apps, then desktop "decoration" modules
+## Permissions
 
-## Environment (rebuilding the Mac)
+| Feature | macOS permission |
+| --- | --- |
+| Poke | None |
+| Presentation Mode | Accessibility |
 
-Everything lives in this repo so a fresh install can pick up from here.
-See "Machine setup" in [docs/DESIGN.md](docs/DESIGN.md).
+To use Presentation Mode, allow FunMac in **System Settings → Privacy &
+Security → Accessibility**. Share your entire screen instead of a single
+window so viewers can see the pointer overlay.
+
+## Status
+
+The menu bar shell, module enablement, Poke settings, pointer overlay,
+tap sound and Presentation Mode are built. On-screen appearance, live
+hotkeys, event capture, audio and screen sharing still need manual
+verification. Launch at login is planned. See [docs/DESIGN.md](docs/DESIGN.md).

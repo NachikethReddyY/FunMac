@@ -210,9 +210,11 @@ Answered
 ## 9. Milestones
 
 - M0 design (this doc) -> review
-- M1 shell: status item, panel, expand-to-window, global hotkeys,
-  overlay layer, one Hello action that proves all of it
-- M2 module system, settings, enable/disable, launch at login
+- M1 shell **built, unverified on screen**. Status item, panel,
+  expand-to-window, global hotkeys and overlays are implemented. Hello is
+  a placeholder module. Poke exercises the hotkeys and overlays.
+- M2 module system **built, unverified on screen**. Module enablement and
+  Poke settings persist. Launch at login is planned.
 - M3 first real actions: wallpaper switcher, clipboard drying rack,
   Pokey (owner to describe when we reach it)
 - M5 signing, notarization, DMG/Homebrew (needs Apple Developer account)
