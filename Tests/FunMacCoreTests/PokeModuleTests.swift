@@ -58,7 +58,9 @@ struct PokeModuleTests {
         presentation.run(fixture.context)
         #expect(fixture.module.presentationError?.contains("Accessibility") == true)
         #expect(fixture.tapper.startCount == 0)
-        #expect(fixture.overlays.shownIDs.isEmpty)
+        // The badge is hidden again and an error toast is shown instead.
+        #expect(fixture.overlays.hiddenIDs.contains(PokeModule.presentationBadgeID))
+        #expect(fixture.overlays.shownIDs.last == "funmac.poke.presentation-error")
     }
 
     @Test func testPresentationDoesNotEnableWithoutExitHotkey() throws {
@@ -68,7 +70,8 @@ struct PokeModuleTests {
 
         presentation.run(fixture.context)
         #expect(fixture.tapper.startCount == 0)
-        #expect(fixture.overlays.shownIDs.isEmpty)
+        #expect(!fixture.overlays.shownIDs.contains(PokeModule.presentationBadgeID))
+        #expect(fixture.overlays.shownIDs.last == "funmac.poke.presentation-error")
     }
 
     @Test func testPresentationBadgeIsRemovedWhenTapDisables() throws {
@@ -78,7 +81,7 @@ struct PokeModuleTests {
 
         presentation.run(fixture.context)
         #expect(fixture.tapper.startCount == 1)
-        #expect(fixture.overlays.shownIDs == [PokeEngine.overlayID, PokeModule.presentationBadgeID])
+        #expect(fixture.overlays.shownIDs == [PokeModule.presentationBadgeID, PokeEngine.overlayID])
 
         fixture.tapper.deliver(.tapDisabledByTimeout)
         fixture.tapper.deliver(.tapDisabledByUserInput)

@@ -91,6 +91,7 @@ public final class PokeModule: FunModule {
         presentation = PresentationMode(tapper: tapper, trusted: trusted, onDisable: { [weak self] in
             MainActor.assumeIsolated {
                 self?.context?.overlays.hide(id: Self.presentationBadgeID)
+                self?.isPresentationActive = false
             }
         }, onClick: { [weak self] point in
             MainActor.assumeIsolated {
