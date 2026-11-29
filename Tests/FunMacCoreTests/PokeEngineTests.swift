@@ -4,7 +4,7 @@ import Testing
 @testable import FunMacCore
 
 @MainActor
-private final class FakeOverlayService: OverlayServing {
+final class FakeOverlayService: OverlayServing {
     private(set) var shownIDs: [String] = []
     private(set) var hiddenIDs: [String] = []
 
@@ -31,13 +31,17 @@ struct PokeEngineTests {
 
     @Test func testHandleClickBumpsTapCountAndIntensityWithRapidClicks() {
         let overlays = FakeOverlayService()
-        let engine = PokeEngine(overlays: overlays, settings: { PokeSettings() }, clock: { 10 })
+        var clicks = 0
+        let engine = PokeEngine(overlays: overlays, settings: { PokeSettings() }, clock: { 10 }) {
+            clicks += 1
+        }
 
         engine.handleClick(at: CGPoint(x: 20, y: 30))
         engine.handleClick(at: CGPoint(x: 20, y: 30))
 
         #expect(engine.state.tapCount == 2)
         #expect(engine.state.intensity == 0.1)
+        #expect(clicks == 2)
     }
 
     @Test func testStopRemovesMonitors() {

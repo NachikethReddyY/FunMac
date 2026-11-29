@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import FunMacCore
 
-private final class FakeEventTapper: EventTapping {
+final class FakeEventTapper: EventTapping {
     private(set) var startCount = 0
     private(set) var stopCount = 0
     private(set) var handler: ((CGEventType, CGPoint) -> Bool)?

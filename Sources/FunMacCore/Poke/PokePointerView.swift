@@ -4,15 +4,21 @@ import SwiftUI
 public struct PokePointerView: View {
     private let state: PokeState
     private let screen: ScreenInfo
-    private let settings: PokeSettings
+    private let currentSettings: () -> PokeSettings
 
     public init(state: PokeState, screen: ScreenInfo, settings: PokeSettings) {
+        self.init(state: state, screen: screen, settings: { settings })
+    }
+
+    init(state: PokeState, screen: ScreenInfo, settings: @escaping () -> PokeSettings) {
         self.state = state
         self.screen = screen
-        self.settings = settings
+        self.currentSettings = settings
     }
 
     public var body: some View {
+        let settings = currentSettings()
+        let pointerColor = Self.pointerColor(hex: settings.colorHex)
         let visible = screen.frame.contains(state.position)
         let localPosition = OverlayGeometry.localPoint(global: state.position, screenFrame: screen.frame)
         let boostScale = 1 + min(max(state.intensity, 0), 0.5)
@@ -30,7 +36,7 @@ public struct PokePointerView: View {
                             .scaleEffect(state.tapCount.isMultiple(of: 2) ? 0.35 : 1)
                             .opacity(state.tapCount == 0 ? 0 : 0.75)
                     }
-                    Image(systemName: symbol)
+                    Image(systemName: settings.style.symbolName)
                         .font(.system(size: settings.size, weight: .regular))
                         .foregroundStyle(pointerColor)
                         .rotationEffect(.degrees(state.tapCount.isMultiple(of: 2) ? 0 : angle))
@@ -44,16 +50,8 @@ public struct PokePointerView: View {
         .allowsHitTesting(false)
     }
 
-    private var symbol: String {
-        switch settings.style {
-        case .hand: "hand.point.up.left.fill"
-        case .paw: "pawprint.fill"
-        case .arrow: "cursorarrow"
-        }
-    }
-
-    private var pointerColor: Color {
-        let hex = settings.colorHex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+    private static func pointerColor(hex: String) -> Color {
+        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         guard let value = UInt64(hex, radix: 16) else { return .white }
         let red, green, blue: Double
         if hex.count == 6 {

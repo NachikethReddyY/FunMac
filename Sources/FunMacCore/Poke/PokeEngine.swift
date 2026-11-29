@@ -19,6 +19,7 @@ public final class PokeEngine {
     private let overlays: OverlayServing
     private let settings: () -> PokeSettings
     private let clock: () -> TimeInterval
+    private let onClick: () -> Void
     private var clickRate = ClickRateTracker()
     private var globalMonitor: Any?
     private var localMonitor: Any?
@@ -26,22 +27,31 @@ public final class PokeEngine {
     public var isMonitoring: Bool { globalMonitor != nil || localMonitor != nil }
 
     public convenience init(overlays: OverlayServing, settings: @escaping () -> PokeSettings) {
-        self.init(overlays: overlays, settings: settings, clock: { ProcessInfo.processInfo.systemUptime })
+        self.init(overlays: overlays, settings: settings, onClick: {})
     }
 
-    init(overlays: OverlayServing, settings: @escaping () -> PokeSettings, clock: @escaping () -> TimeInterval) {
+    init(
+        overlays: OverlayServing,
+        settings: @escaping () -> PokeSettings,
+        clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        onClick: @escaping () -> Void
+    ) {
         self.overlays = overlays
         self.settings = settings
         self.clock = clock
+        self.onClick = onClick
     }
 
     public func start() {
         guard !isMonitoring else { return }
         state.position = NSEvent.mouseLocation
         overlays.show(id: Self.overlayID, level: .aboveApps) { [state, settings] screen in
-            PokePointerView(state: state, screen: screen, settings: settings())
+            PokePointerView(state: state, screen: screen, settings: settings)
         }
-        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseDown, .rightMouseDown]
+        let mask: NSEvent.EventTypeMask = [
+            .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+            .leftMouseDown, .rightMouseDown, .otherMouseDown,
+        ]
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
             Task { @MainActor in self?.receive(event) }
         }
@@ -63,12 +73,17 @@ public final class PokeEngine {
         state.position = position
         state.intensity = clickRate.record(at: clock())
         state.tapCount &+= 1
+        onClick()
     }
 
     private func receive(_ event: NSEvent) {
+        guard isMonitoring else { return }
         state.position = NSEvent.mouseLocation
-        if event.type == .leftMouseDown || event.type == .rightMouseDown {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             handleClick(at: state.position)
+        default:
+            break
         }
     }
 }

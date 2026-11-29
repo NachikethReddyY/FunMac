@@ -41,6 +41,7 @@ public final class PresentationMode: @unchecked Sendable {
     private let maxDuration: TimeInterval
     private let now: () -> TimeInterval
     private let isExempt: (CGPoint) -> Bool
+    private let onDisable: () -> Void
     private let onClick: (CGPoint) -> Void
 
     private var enabledAt: TimeInterval?
@@ -54,6 +55,7 @@ public final class PresentationMode: @unchecked Sendable {
     ///   - maxDuration: Hard limit on how long clicks may be swallowed.
     ///   - now: Monotonic time source, injectable for tests.
     ///   - isExempt: Menu bar test, injectable for tests.
+    ///   - onDisable: Called when an enabled mode stops, including on failsafe shutdown.
     ///   - onClick: Called for every swallowed mouse-down so Poke can tap.
     public init(
         tapper: EventTapping,
@@ -61,6 +63,7 @@ public final class PresentationMode: @unchecked Sendable {
         maxDuration: TimeInterval = 4 * 3600,
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         isExempt: @escaping (CGPoint) -> Bool = PresentationMode.isInMenuBar,
+        onDisable: @escaping () -> Void = {},
         onClick: @escaping (CGPoint) -> Void
     ) {
         self.tapper = tapper
@@ -68,6 +71,7 @@ public final class PresentationMode: @unchecked Sendable {
         self.maxDuration = maxDuration
         self.now = now
         self.isExempt = isExempt
+        self.onDisable = onDisable
         self.onClick = onClick
     }
 
@@ -94,12 +98,14 @@ public final class PresentationMode: @unchecked Sendable {
 
     /// Turns the mode off and always stops the tap, even if called twice.
     public func disable() {
+        let wasEnabled = isEnabled
         failsafeTimer?.invalidate()
         failsafeTimer = nil
         enabledAt = nil
         hasReenabled = false
         isEnabled = false
         tapper.stop()
+        if wasEnabled { onDisable() }
     }
 
     /// Test seam: the timer calls this once a second.
