@@ -1,0 +1,185 @@
+# FunMac design (draft v0.1)
+
+Status: draft for review. Items marked **[my call]** are proposals, not
+decisions. Items marked **[open]** need an answer from the owner.
+
+## 1. Intent
+
+Make the Mac fun again. Rather than many mini apps, one hub app that
+hosts many mini-apps ("modules"). It lives in the menu bar, opens as a
+small panel, and expands into a full desktop-style environment.
+
+## 2. Prior art (researched)
+
+[vorssaint/vorssaint-utils](https://github.com/vorssaint/vorssaint-utils)
+("Vorssaint") is a free menu bar toolkit, ~37k stars, Swift, GPL-3.0.
+
+What it does well, and what we learn from it:
+
+- **One icon, many features.** A dozen paid-app jobs behind one menu bar
+  item. This is the model FunMac follows.
+- **Install only what you use.** Features can be installed or
+  uninstalled; uninstalled features stop loading and vanish from the UI.
+  Settings are kept if reinstalled. Presets bundle common choices.
+  FunMac borrows this idea: modules are opt-in.
+- **Permissions asked lazily.** Setup requests only what the chosen
+  features need.
+- **Local-first.** No account, no telemetry.
+- **Structure.** Swift Package (no Xcode project), `LSUIElement` agent
+  app (no Dock icon), a status item controller, a feature catalog and
+  runtime, a Dynamic Island style overlay, many small services.
+- **Distribution.** Developer ID signed, notarized, Homebrew cask, DMG.
+
+Differences: Vorssaint is a *utility* toolkit (volume, windows, system
+monitor). FunMac is about *fun*: small toys, glanceable widgets and
+desktop decoration. Different feel, same shell idea.
+
+**License note:** Vorssaint is GPL-3.0. We study its ideas but do **not**
+copy its code. FunMac is written from scratch. **[my call]**
+
+## 3. Goals / non-goals / anti-goals
+
+Goals
+- Menu bar icon -> quick panel -> expandable full window.
+- Modules are small, isolated, and trivially easy to add.
+- Looks native: SF Symbols, system materials, dark/light.
+- Everything reproducible from GitHub after a Mac reset.
+
+Non-goals (for v1)
+- App Store distribution, accounts, cloud sync, a module marketplace.
+- Third-party/untrusted plugins (modules are compiled in for now).
+
+Anti-goals (failure even if it "works")
+- Heavy: high idle CPU/RAM. A hub that slows the Mac is not fun.
+- Every module forced on by default.
+- Requiring a pile of permissions up front.
+
+## 4. Experience
+
+```
+ menu bar:  [ ... ]  [ FunMac icon ]  [ wifi ] [ clock ]
+                          |
+                click     v
+              +----------------------+
+              |  FunMac        [ ⤢ ] |   <- ⤢ expands to window
+              |----------------------|
+              |  [pet]  [timer] [fx] |   module tiles (SF Symbols)
+              |  [notes][wall]  [+]  |
+              +----------------------+
+                          |
+                expand    v
+   +---------------------------------------------------+
+   | ● ● ●   FunMac                                    |
+   |---------+-----------------------------------------|
+   | Home    |                                         |
+   | Pet     |        selected module's full UI        |
+   | Timer   |                                         |
+   | Effects |                                         |
+   | Settings|                                         |
+   +---------+-----------------------------------------+
+```
+
+- Panel: small, fast, glanceable. Module tiles + each module's compact view.
+- Expanded window: sidebar of installed modules + the module's full view.
+- No Dock icon while only the panel is used; **[my call]** show a Dock
+  icon only while the expanded window is open, so it behaves like a
+  normal window (Cmd-Tab, Mission Control).
+
+## 5. Approaches considered (how to build the shell)
+
+A. **Pure SwiftUI `MenuBarExtra`.** Least code. But limited control over
+   panel size, positioning, and animating into a full window; awkward for
+   "expand" and for later desktop-layer effects.
+
+B. **AppKit `NSStatusItem` + `NSPanel`, SwiftUI inside. (Recommended)**
+   Full control over the panel, window levels, animation, and later a
+   desktop-level overlay. SwiftUI still does all the UI. This is the
+   approach Vorssaint-style apps use. Slightly more boilerplate.
+
+C. **Electron/Tauri.** Cross-platform, but heavy and not native-feeling;
+   works against "fun Mac" and the anti-goal of being heavy.
+
+**Pick: B.** **[my call]**
+
+Project format: **Swift Package + a small `build.sh` that wraps the
+executable into `FunMac.app`**, plus an Xcode project generated or added
+later when Xcode is installed. Reason: builds from the terminal, is
+diff-friendly, and does not depend on a GUI. **[my call]** If you prefer
+a plain Xcode project from day one, say so.
+
+## 6. Architecture
+
+```
+FunMac/
+  Package.swift
+  Sources/FunMac/
+    App/        AppDelegate, StatusItemController, PanelController,
+                MainWindowController
+    Core/       Module protocol, ModuleRegistry, Settings (UserDefaults),
+                Permissions helper
+    Modules/    HelloModule/, ClockModule/, ...  (one folder each)
+    UI/         Shared SwiftUI: ModuleTile, Sidebar, Theme
+  Resources/    Info.plist (LSUIElement), entitlements, icons
+  scripts/      build.sh, run.sh
+  docs/
+```
+
+Module contract (sketch):
+
+```swift
+protocol FunModule: Identifiable {
+    var id: String { get }
+    var name: String { get }
+    var symbol: String { get }          // SF Symbol name
+    var compactView: AnyView { get }    // shown in the panel
+    var fullView: AnyView { get }       // shown in the expanded window
+    func start()                        // called when enabled
+    func stop()                         // called when disabled
+}
+```
+
+- `ModuleRegistry` lists all compiled-in modules and which are enabled
+  (persisted). Disabled modules are not started and do not appear.
+- Modules never touch the menu bar item directly; the host owns it.
+- Modules that need permissions (screen recording, accessibility, etc.)
+  request them through the host helper, only when first enabled.
+- **Desktop decoration modules** (later) get a host-provided overlay
+  window at desktop level, behind app windows, click-through by default.
+  The window-level plumbing is designed into the host now so it is not a
+  rewrite later.
+
+## 7. Parts decided vs left open
+
+Decided by the owner
+- One menu bar hub; click for panel, expand to desktop-like window.
+- SF Symbols for iconography.
+- Repo on GitHub from the start; Mac is being reset.
+- First deliverable: design + repo, review before building code.
+
+**[open]** Needs the owner's answer
+1. What does "fun" mean first: glanceable widgets, small tools, or
+   desktop decoration? Decides which sample modules we write first.
+2. What is the "expanded desktop environment": a normal resizable
+   window, or a full-screen layer over the desktop?
+3. Minimum macOS version. **[my call]** macOS 15+ (new Mac, newest APIs).
+4. Public or private repo, and a license. **[my call]** private, no
+   license yet.
+
+## 8. Machine setup (after the Mac reset)
+
+1. Install Xcode from the App Store; open once and accept the license.
+2. `xcode-select --install` (command line tools).
+3. Install Homebrew, then `brew install gh git`; `gh auth login`.
+4. `gh repo clone <you>/FunMac`
+5. When the code exists: `./scripts/build.sh && open build/FunMac.app`
+
+(Swift toolchain ships with Xcode. No other dependencies planned.)
+
+## 9. Milestones
+
+- M0 design (this doc) -> review
+- M1 shell: status item, panel, expand-to-window, Hello module
+- M2 module system, settings, enable/disable, launch at login
+- M3 first real modules (depends on open question 1)
+- M4 desktop overlay modules
+- M5 signing, notarization, DMG/Homebrew (needs Apple Developer account)
