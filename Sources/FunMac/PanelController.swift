@@ -17,7 +17,7 @@ private final class LauncherPanel: NSPanel {
 /// Owns the small launcher panel that hangs under the menu bar icon.
 @MainActor
 final class PanelController: NSObject, NSWindowDelegate {
-    private static let size = CGSize(width: 320, height: 360)
+    private static let size = LauncherView.panelSize
 
     private let panel: LauncherPanel
     private let onExpand: () -> Void

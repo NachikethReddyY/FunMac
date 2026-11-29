@@ -23,17 +23,29 @@ public final class LauncherModel {
     public let launchAtLogin: LaunchAtLoginModel
 
     private let registry: ModuleRegistry
+    private let pokeModule: PokeModule?
     private let onQuit: @MainActor () -> Void
 
     public init(
         registry: ModuleRegistry,
+        pokeModule: PokeModule? = nil,
         launchAtLogin: LaunchAtLoginModel,
         onQuit: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }
     ) {
         self.registry = registry
+        self.pokeModule = pokeModule
         self.launchAtLogin = launchAtLogin
         self.onQuit = onQuit
         reload()
+    }
+
+    /// The shared Poke module, only while Poke is enabled. Reads `entries`,
+    /// so the panel updates when the Poke tile is switched.
+    var poke: PokeModule? {
+        guard let pokeModule, entries.first(where: { $0.id == pokeModule.id })?.isEnabled == true else {
+            return nil
+        }
+        return pokeModule
     }
 
     func quit() { onQuit() }
@@ -76,6 +88,9 @@ public struct LauncherView: View {
     private let onExpand: () -> Void
     private let columns = [GridItem(.adaptive(minimum: 88), spacing: 10)]
 
+    /// The panel's fixed size. `PanelController` uses it for placement too.
+    public static let panelSize = CGSize(width: 320, height: 500)
+
     public init(model: LauncherModel, onExpand: @escaping () -> Void) {
         self.model = model
         self.onExpand = onExpand
@@ -102,6 +117,11 @@ public struct LauncherView: View {
                 .accessibilityLabel("Quit FunMac")
             }
 
+            if let poke = model.poke {
+                PokeControlsView(poke: poke)
+                Divider()
+            }
+
             if model.entries.isEmpty {
                 Spacer()
                 Text("No modules installed")
@@ -122,7 +142,7 @@ public struct LauncherView: View {
             }
         }
         .padding(14)
-        .frame(width: 320, height: 360)
+        .frame(width: Self.panelSize.width, height: Self.panelSize.height)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
