@@ -36,14 +36,18 @@ public struct PokePointerView: View {
                             .scaleEffect(state.tapCount.isMultiple(of: 2) ? 0.35 : 1)
                             .opacity(state.tapCount == 0 ? 0 : 0.75)
                     }
-                    Image(systemName: settings.style.symbolName)
-                        .font(.system(size: settings.size, weight: .regular))
-                        .foregroundStyle(pointerColor)
-                        .shadow(color: .black.opacity(0.9), radius: 0, x: 1.5, y: 1.5)
-                        .shadow(color: .black.opacity(0.9), radius: 0, x: -1.5, y: -1.5)
-                        .shadow(color: .black.opacity(0.5), radius: 4)
-                        .rotationEffect(.degrees(state.tapCount.isMultiple(of: 2) ? 0 : angle))
-                        .scaleEffect(state.tapCount.isMultiple(of: 2) ? 1 : scale)
+                    if settings.style == .glove {
+                        gloveHand(settings: settings, scale: scale, angle: angle)
+                    } else {
+                        Image(systemName: settings.style.symbolName)
+                            .font(.system(size: settings.size, weight: .regular))
+                            .foregroundStyle(pointerColor)
+                            .shadow(color: .black.opacity(0.9), radius: 0, x: 1.5, y: 1.5)
+                            .shadow(color: .black.opacity(0.9), radius: 0, x: -1.5, y: -1.5)
+                            .shadow(color: .black.opacity(0.5), radius: 4)
+                            .rotationEffect(.degrees(state.tapCount.isMultiple(of: 2) ? 0 : angle))
+                            .scaleEffect(state.tapCount.isMultiple(of: 2) ? 1 : scale)
+                    }
                 }
                 .animation(.spring(duration: 0.12), value: state.tapCount)
                 .position(x: localPosition.x + tipOffset(settings), y: screen.frame.height - localPosition.y + tipOffset(settings))
@@ -53,9 +57,25 @@ public struct PokePointerView: View {
         .allowsHitTesting(false)
     }
 
+    /// Glove drawn so its fingertip stays pinned on the cursor hotspot while
+    /// it tilts and scales on each tap.
+    private func gloveHand(settings: PokeSettings, scale: Double, angle: Double) -> some View {
+        let k = settings.size / GloveHandView.handSize.width
+        let tapped = !state.tapCount.isMultiple(of: 2)
+        let tip = GloveGeometry.tipFromCenter
+        return GloveHandView()
+            .scaleEffect(k * (tapped ? scale : 1), anchor: UnitPoint(
+                x: GloveHandView.tip.x / GloveHandView.designSize.width,
+                y: GloveHandView.tip.y / GloveHandView.designSize.height))
+            .rotationEffect(.degrees(tapped ? angle * 0.5 : 0), anchor: UnitPoint(
+                x: GloveHandView.tip.x / GloveHandView.designSize.width,
+                y: GloveHandView.tip.y / GloveHandView.designSize.height))
+            .offset(x: -tip.x, y: -tip.y)
+    }
+
     /// Shifts the glyph so its fingertip/arrow tip sits on the real cursor hotspot.
     private func tipOffset(_ settings: PokeSettings) -> CGFloat {
-        settings.style == .paw ? 0 : settings.size * 0.4
+        (settings.style == .paw || settings.style == .glove) ? 0 : settings.size * 0.4
     }
 
     private static func pointerColor(hex: String) -> Color {

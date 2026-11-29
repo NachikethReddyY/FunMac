@@ -20,6 +20,7 @@ public final class PokeEngine {
     private let settings: () -> PokeSettings
     private let clock: () -> TimeInterval
     private let onClick: () -> Void
+    private let cursorHider: CursorHiding?
     private var clickRate = ClickRateTracker()
     private var globalMonitor: Any?
     private var localMonitor: Any?
@@ -34,8 +35,10 @@ public final class PokeEngine {
         overlays: OverlayServing,
         settings: @escaping () -> PokeSettings,
         clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        cursorHider: CursorHiding? = nil,
         onClick: @escaping () -> Void
     ) {
+        self.cursorHider = cursorHider
         self.overlays = overlays
         self.settings = settings
         self.clock = clock
@@ -45,6 +48,7 @@ public final class PokeEngine {
     public func start() {
         guard !isMonitoring else { return }
         state.position = NSEvent.mouseLocation
+        cursorHider?.hide()
         overlays.show(id: Self.overlayID, level: .aboveApps) { [state, settings] screen in
             PokePointerView(state: state, screen: screen, settings: settings)
         }
@@ -67,6 +71,7 @@ public final class PokeEngine {
         globalMonitor = nil
         localMonitor = nil
         overlays.hide(id: Self.overlayID)
+        cursorHider?.show()
     }
 
     public func handleClick(at position: CGPoint) {

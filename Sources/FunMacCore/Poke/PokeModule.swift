@@ -76,7 +76,7 @@ public final class PokeModule: FunModule {
         self.context = context
         engine = PokeEngine(overlays: context.overlays, settings: { [weak self] in
             self?.settings ?? PokeSettings()
-        }, onClick: { [weak self] in
+        }, cursorHider: SystemCursorHider(), onClick: { [weak self] in
             guard let self, settings.soundEnabled else { return }
             playSound(settings.volume)
         })

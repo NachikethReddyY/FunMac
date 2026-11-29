@@ -4,6 +4,7 @@ import SwiftUI
 extension PokeStyle {
     var title: String {
         switch self {
+        case .glove: "Glove"
         case .hand: "Hand"
         case .paw: "Paw"
         case .arrow: "Arrow"
@@ -13,6 +14,7 @@ extension PokeStyle {
     /// SF Symbol drawn as the pointer for this style.
     var symbolName: String {
         switch self {
+        case .glove: "hand.point.up.left"
         case .hand: "hand.point.up.left.fill"
         case .paw: "pawprint.fill"
         case .arrow: "cursorarrow"

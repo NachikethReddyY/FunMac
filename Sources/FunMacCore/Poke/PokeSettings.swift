@@ -1,6 +1,7 @@
 import Foundation
 
 public enum PokeStyle: String, Codable, CaseIterable, Sendable {
+    case glove
     case hand
     case paw
     case arrow
@@ -23,7 +24,7 @@ public struct PokeSettings: Codable, Equatable, Sendable {
     public var volume: Double
 
     public init(
-        style: PokeStyle = .hand,
+        style: PokeStyle = .glove,
         colorHex: String = "#FF9500",
         size: Double = 48,
         mood: Double = 0.5,

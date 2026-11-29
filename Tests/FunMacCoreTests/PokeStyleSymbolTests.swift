@@ -2,6 +2,7 @@ import Testing
 @testable import FunMacCore
 
 @Test func testEachStyleHasAnSFSymbolPreview() {
+    #expect(PokeStyle.glove.symbolName == "hand.point.up.left")
     #expect(PokeStyle.hand.symbolName == "hand.point.up.left.fill")
     #expect(PokeStyle.paw.symbolName == "pawprint.fill")
     #expect(PokeStyle.arrow.symbolName == "cursorarrow")
