@@ -12,11 +12,6 @@ public enum MoodCurve {
         interpolate(mood, from: 8, to: 40)
     }
 
-    /// Radius of the flash ring, as a multiple of the pointer size: 0.6 ... 1.6.
-    public static func ringRadius(mood: Double) -> Double {
-        interpolate(mood, from: 0.6, to: 1.6)
-    }
-
     private static func interpolate(_ mood: Double, from low: Double, to high: Double) -> Double {
         low + (high - low) * clamped(mood)
     }

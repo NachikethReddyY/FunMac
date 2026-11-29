@@ -51,4 +51,27 @@ struct PokeEngineTests {
         engine.stop()
         #expect(!engine.isMonitoring)
     }
+
+    @Test func testRapidClicksCreateImpactsAtTheirOwnPositionsWhenEnabled() {
+        var settings = PokeSettings(flashes: false)
+        var soundCount = 0
+        let engine = PokeEngine(overlays: FakeOverlayService(), settings: { settings }, clock: { 10 }) {
+            soundCount += 1
+        }
+
+        for _ in 0..<3 {
+            engine.handleClick(at: .zero)
+        }
+        #expect(engine.state.impacts.bursts.isEmpty)
+
+        settings.flashes = true
+        let firstImpact = CGPoint(x: 10, y: 20)
+        let secondImpact = CGPoint(x: 30, y: 40)
+        engine.handleClick(at: firstImpact)
+        engine.handleClick(at: secondImpact)
+
+        #expect(engine.state.impacts.bursts.map(\.position) == [firstImpact, secondImpact])
+        #expect(engine.state.impacts.bursts.map(\.level) == [.small, .small])
+        #expect(soundCount == 5)
+    }
 }

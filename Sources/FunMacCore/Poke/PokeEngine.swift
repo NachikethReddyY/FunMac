@@ -7,6 +7,7 @@ public final class PokeState {
     public var position: CGPoint = .zero
     public var tapCount: Int = 0
     public var intensity: Double = 0
+    fileprivate(set) var impacts = ImpactBurstBuffer()
 
     public init() {}
 }
@@ -22,6 +23,7 @@ public final class PokeEngine {
     private let onClick: () -> Void
     private let cursorHider: CursorHiding?
     private var clickRate = ClickRateTracker()
+    private var impactExpiry: Task<Void, Never>?
     private var globalMonitor: Any?
     private var localMonitor: Any?
 
@@ -70,6 +72,9 @@ public final class PokeEngine {
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         globalMonitor = nil
         localMonitor = nil
+        impactExpiry?.cancel()
+        impactExpiry = nil
+        state.impacts = ImpactBurstBuffer()
         overlays.hide(id: Self.overlayID)
         cursorHider?.show()
     }
@@ -78,7 +83,41 @@ public final class PokeEngine {
         state.position = position
         state.intensity = clickRate.record(at: clock())
         state.tapCount &+= 1
+        if settings().flashes {
+            addImpact(at: position, clicksInLastSecond: clickRate.clicksInLastSecond)
+        }
         onClick()
+    }
+
+    private func addImpact(at position: CGPoint, clicksInLastSecond: Int) {
+        let level = ImpactEffectPlanner.level(clicksInLastSecond: clicksInLastSecond)
+        guard level != .none else { return }
+
+        let now = ContinuousClock.now
+        state.impacts.removeExpired(at: now)
+        state.impacts.append(ImpactBurst(
+            id: state.tapCount,
+            position: position,
+            createdAt: now,
+            level: level,
+            word: ImpactEffectPlanner.word(clicksInLastSecond: clicksInLastSecond)
+        ))
+
+        // A single task expires the whole buffer even when clicking stops.
+        guard impactExpiry == nil else { return }
+        impactExpiry = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            while let deadline = self?.state.impacts.bursts.first?.expiresAt {
+                do {
+                    try await ContinuousClock().sleep(until: deadline)
+                    try Task.checkCancellation()
+                } catch {
+                    return
+                }
+                self?.state.impacts.removeExpired(at: .now)
+            }
+            self?.impactExpiry = nil
+        }
     }
 
     private func receive(_ event: NSEvent) {

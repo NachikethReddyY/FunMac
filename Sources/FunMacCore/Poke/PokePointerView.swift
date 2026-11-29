@@ -20,57 +20,77 @@ public struct PokePointerView: View {
         let settings = currentSettings()
         let pointerColor = Self.pointerColor(hex: settings.colorHex)
         let visible = screen.frame.contains(state.position)
-        let localPosition = OverlayGeometry.localPoint(global: state.position, screenFrame: screen.frame)
-        let boostScale = 1 + min(max(state.intensity, 0), 0.5)
-        let scale = MoodCurve.tapScale(mood: settings.mood) * boostScale
-        let angle = MoodCurve.tapAngle(mood: settings.mood)
+        let hotspot = viewPoint(for: state.position)
+        let glyphOffset = tipOffset(settings)
+        let intensity = state.intensity
+        let bursts = state.impacts.bursts.filter { screen.frame.contains($0.position) }
 
         ZStack(alignment: .topLeading) {
-            if visible {
-                ZStack {
-                    if settings.flashes {
-                        Circle()
-                            .stroke(pointerColor.opacity(0.65), lineWidth: 2)
-                            .frame(width: settings.size * MoodCurve.ringRadius(mood: settings.mood),
-                                   height: settings.size * MoodCurve.ringRadius(mood: settings.mood))
-                            .scaleEffect(state.tapCount.isMultiple(of: 2) ? 0.35 : 1)
-                            .opacity(state.tapCount == 0 ? 0 : 0.75)
-                    }
-                    if settings.style == .glove {
-                        gloveHand(settings: settings, scale: scale, angle: angle)
-                    } else {
-                        Image(systemName: settings.style.symbolName)
-                            .font(.system(size: settings.size, weight: .regular))
-                            .foregroundStyle(pointerColor)
-                            .shadow(color: .black.opacity(0.9), radius: 0, x: 1.5, y: 1.5)
-                            .shadow(color: .black.opacity(0.9), radius: 0, x: -1.5, y: -1.5)
-                            .shadow(color: .black.opacity(0.5), radius: 4)
-                            .rotationEffect(.degrees(state.tapCount.isMultiple(of: 2) ? 0 : angle))
-                            .scaleEffect(state.tapCount.isMultiple(of: 2) ? 1 : scale)
+            // Keep the animator mounted as the cursor crosses between screens.
+            KeyframeAnimator(initialValue: 0.0, trigger: state.tapCount) { amount in
+                Self.pointer(settings: settings, color: pointerColor, intensity: intensity, amount: amount)
+            } keyframes: { _ in
+                CubicKeyframe(1, duration: 0.08, endVelocity: 0)
+                CubicKeyframe(-1, duration: 0.06, endVelocity: 0)
+                CubicKeyframe(0, duration: 0.12, endVelocity: 0)
+            }
+            .position(x: hotspot.x + glyphOffset, y: hotspot.y + glyphOffset)
+            .opacity(visible ? 1 : 0)
+
+            if settings.flashes && !bursts.isEmpty {
+                TimelineView(.animation) { _ in
+                    let now = ContinuousClock.now
+                    ZStack {
+                        ForEach(bursts) { burst in
+                            ImpactBurstView(burst: burst, pointerSize: settings.size, now: now)
+                                .position(viewPoint(for: burst.position))
+                        }
                     }
                 }
-                .animation(.spring(duration: 0.12), value: state.tapCount)
-                .position(x: localPosition.x + tipOffset(settings), y: screen.frame.height - localPosition.y + tipOffset(settings))
             }
         }
         .frame(width: screen.frame.width, height: screen.frame.height, alignment: .topLeading)
         .allowsHitTesting(false)
     }
 
-    /// Glove drawn so its fingertip stays pinned on the cursor hotspot while
-    /// it tilts and scales on each tap.
-    private func gloveHand(settings: PokeSettings, scale: Double, angle: Double) -> some View {
-        let k = settings.size / GloveHandView.handSize.width
-        let tapped = !state.tapCount.isMultiple(of: 2)
-        let tip = GloveGeometry.tipFromCenter
-        return GloveHandView()
-            .scaleEffect(k * (tapped ? scale : 1), anchor: UnitPoint(
+    @ViewBuilder
+    private static func pointer(
+        settings: PokeSettings, color: Color, intensity: Double, amount: Double
+    ) -> some View {
+        let boost = 1 + min(max(intensity, 0), ClickRateTracker.maxBoost)
+        let angleStrength = MoodCurve.tapAngle(mood: settings.mood) / 40 * boost
+        let scaleStrength = (MoodCurve.tapScale(mood: settings.mood) - 0.8) * boost
+        let pitch = -(amount >= 0 ? 25 : 18) * amount * angleStrength
+        let travel = -(amount >= 0 ? 10 : 4) * amount * angleStrength * settings.size / 48
+        let scale = 1 + (amount >= 0 ? 0.08 : 0.06) * amount * scaleStrength
+
+        if settings.style == .glove {
+            let sizeFactor = settings.size / GloveHandView.handSize.width
+            let tip = GloveGeometry.tipFromCenter
+            let anchor = UnitPoint(
                 x: GloveHandView.tip.x / GloveHandView.designSize.width,
-                y: GloveHandView.tip.y / GloveHandView.designSize.height))
-            .rotationEffect(.degrees(tapped ? angle * 0.5 : 0), anchor: UnitPoint(
-                x: GloveHandView.tip.x / GloveHandView.designSize.width,
-                y: GloveHandView.tip.y / GloveHandView.designSize.height))
-            .offset(x: -tip.x, y: -tip.y)
+                y: GloveHandView.tip.y / GloveHandView.designSize.height
+            )
+            GloveHandView()
+                .scaleEffect(sizeFactor * scale, anchor: anchor)
+                .rotation3DEffect(.degrees(pitch), axis: (x: 1, y: 0, z: 0), anchor: anchor, perspective: 0.45)
+                .offset(x: -tip.x, y: -tip.y + travel)
+        } else {
+            Image(systemName: settings.style.symbolName)
+                .font(.system(size: settings.size, weight: .regular))
+                .foregroundStyle(color)
+                .shadow(color: .black.opacity(0.9), radius: 0, x: 1.5, y: 1.5)
+                .shadow(color: .black.opacity(0.9), radius: 0, x: -1.5, y: -1.5)
+                .shadow(color: .black.opacity(0.5), radius: 4)
+                .rotationEffect(.degrees(-pitch))
+                .scaleEffect(scale)
+                .offset(y: travel)
+        }
+    }
+
+    private func viewPoint(for position: CGPoint) -> CGPoint {
+        let local = OverlayGeometry.localPoint(global: position, screenFrame: screen.frame)
+        return CGPoint(x: local.x, y: screen.frame.height - local.y)
     }
 
     /// Shifts the glyph so its fingertip/arrow tip sits on the real cursor hotspot.

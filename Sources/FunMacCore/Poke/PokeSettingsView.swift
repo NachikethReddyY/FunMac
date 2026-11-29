@@ -67,7 +67,7 @@ public struct PokeSettingsView: View {
                     .foregroundStyle(.secondary)
                 }
 
-                Toggle("Flash ring on tap", isOn: $settings.flashes)
+                Toggle("Comic impact effects", isOn: $settings.flashes)
             }
 
             Section("Sound") {
