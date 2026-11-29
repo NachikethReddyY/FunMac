@@ -48,12 +48,14 @@ public protocol FunModule: AnyObject {
     var symbol: String { get }
     var actions: [FunAction] { get }
     var settingsView: AnyView? { get }
+    var enabledByDefault: Bool { get }
     func start(context: ActionContext)
     func stop()
 }
 
 public extension FunModule {
     var settingsView: AnyView? { nil }
+    var enabledByDefault: Bool { false }
 }
 
 @MainActor

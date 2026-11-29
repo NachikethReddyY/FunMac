@@ -21,7 +21,8 @@ public final class ModuleRegistry {
         guard modules[module.id] == nil else { return }
         modules[module.id] = module
         registrationOrder.append(module.id)
-        if isEnabled(module.id) {
+        if isEnabled(module.id) || (defaults.stringArray(forKey: enabledKey) == nil && module.enabledByDefault) {
+            if !isEnabled(module.id) { defaults.set([module.id], forKey: enabledKey) }
             module.start(context: context)
         }
     }

@@ -9,6 +9,7 @@ public final class PokeModule: FunModule {
     public let id = "poke"
     public let name = "Poke"
     public let symbol = "hand.point.up.left.fill"
+    public var enabledByDefault: Bool { true }
 
     private static let modifiers = UInt32(controlKey | optionKey)
     private static let toggleShortcut = KeyCombo(keyCode: 35, modifiers: modifiers)
@@ -30,6 +31,8 @@ public final class PokeModule: FunModule {
     }
     public private(set) var hotkeyError: String?
     public private(set) var presentationError: String?
+    public private(set) var isPokeRunning = false
+    public private(set) var isPresentationActive = false
 
     public convenience init(defaults: UserDefaults = .standard, cursorHider: CursorHiding = SystemCursorHider()) {
         self.init(
@@ -94,6 +97,8 @@ public final class PokeModule: FunModule {
                 self?.engine?.handleClick(at: point)
             }
         })
+        isPokeRunning = false
+        isPresentationActive = false
 
         var errors: [String] = []
         for (action, label) in zip(actions, ["⌃⌥P", "⌃⌥T"]) {
@@ -114,6 +119,8 @@ public final class PokeModule: FunModule {
     public func stop() {
         presentation?.disable()
         presentation = nil
+        isPokeRunning = false
+        isPresentationActive = false
         if let engine, engine.isMonitoring {
             engine.stop()
         }
@@ -129,27 +136,42 @@ public final class PokeModule: FunModule {
     }
 
     private func toggleEngine() {
+        guard engine != nil else { presentationError = "Poke is unavailable until the module is enabled."; return }
         guard let engine else { return }
         if engine.isMonitoring {
             presentation?.disable()
+            isPresentationActive = false
             engine.stop()
+            isPokeRunning = false
         } else {
             engine.start()
+            isPokeRunning = true
         }
     }
 
+    public func togglePoke() { toggleEngine() }
+    public func setPresentation(_ enabled: Bool) {
+        if enabled { enablePresentation() } else { presentation?.disable(); isPresentationActive = false }
+    }
+    public func setPokeRunning(_ enabled: Bool) {
+        if enabled != isPokeRunning { toggleEngine() }
+    }
+
     private func togglePresentation() {
-        guard let context, let engine, let presentation else { return }
+        guard engine != nil, let presentation else { presentationError = "Enable the Poke module to use Presentation Mode."; return }
         if presentation.isEnabled {
             presentation.disable()
+            isPresentationActive = false
             return
         }
-        guard hotkeyTokens.contains(where: { $0.combo == Self.presentationShortcut }) else { return }
+        enablePresentation()
+    }
+
+    private func enablePresentation() {
+        guard let context, let engine, let presentation else { presentationError = "Enable the Poke module to use Presentation Mode."; return }
+        guard hotkeyTokens.contains(where: { $0.combo == Self.presentationShortcut }) else { presentationError = "Presentation Mode exit shortcut ⌃⌥T is unavailable."; showPresentationError(); return }
 
         do {
-            try presentation.enable()
-            presentationError = nil
-            engine.start()
             context.overlays.show(id: Self.presentationBadgeID, level: .aboveApps) { screen in
                 Text("Presentation Mode: ⌃⌥T to exit")
                     .font(.callout)
@@ -160,10 +182,24 @@ public final class PokeModule: FunModule {
                     .padding(.trailing, 16)
                     .frame(width: screen.frame.width, height: screen.frame.height, alignment: .topTrailing)
             }
+            try presentation.enable()
+            engine.start()
+            isPokeRunning = true
+            isPresentationActive = true
+            presentationError = nil
         } catch PresentationError.accessibilityNotGranted {
             presentationError = "Enable FunMac in System Settings → Privacy & Security → Accessibility to use Presentation Mode."
         } catch {
-            presentationError = "Could not start Presentation Mode."
+            presentationError = "Could not start Presentation Mode. Check Accessibility permission and try again."
         }
+        if presentationError != nil { context.overlays.hide(id: Self.presentationBadgeID); showPresentationError() }
+    }
+
+    private func showPresentationError() {
+        guard let context, let message = presentationError else { return }
+        context.overlays.show(id: "funmac.poke.presentation-error", level: .aboveApps) { _ in
+            Text(message).font(.callout).padding(12).background(.regularMaterial, in: Capsule())
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.context?.overlays.hide(id: "funmac.poke.presentation-error") }
     }
 }

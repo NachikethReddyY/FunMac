@@ -13,6 +13,12 @@ On macOS 15 or later with the Swift toolchain, run:
 open build/FunMac.app
 ```
 
+For repeat builds that should keep the macOS Accessibility grant, set
+`CODESIGN_IDENTITY` to a stable signing identity (for example, a local
+signing certificate). The default ad-hoc identity (`-`) changes the app's
+code identity across rebuilds, so macOS may require granting Accessibility
+again.
+
 Enable Poke in the menu bar panel. Press **⌃⌥P** to toggle the pointer
 overlay or **⌃⌥T** to toggle Presentation Mode. To change Poke settings,
 expand the panel and select Poke in the sidebar.
