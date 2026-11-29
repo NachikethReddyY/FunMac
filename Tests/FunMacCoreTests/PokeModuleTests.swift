@@ -89,21 +89,24 @@ struct PokeModuleTests {
     }
 
     @Test func testPresentationClicksUseLiveSoundSettings() {
-        var playedVolumes: [Double] = []
-        let fixture = Fixture(playSound: { playedVolumes.append($0) })
+        var playedSettings: [PokeSettings] = []
+        let fixture = Fixture(playSound: { playedSettings.append($0) })
         defer {
             fixture.module.stop()
             fixture.defaults.removePersistentDomain(forName: fixture.suiteName)
         }
 
         fixture.module.settings.volume = 0.25
+        fixture.module.settings.soundChoice = .knock
         fixture.hotkeys.press(keyCode: 17)
         let point = CGPoint(x: -100_000, y: -100_000)
         #expect(fixture.tapper.deliver(.leftMouseDown, at: point))
 
         fixture.module.settings.soundEnabled = false
         #expect(fixture.tapper.deliver(.rightMouseDown, at: point))
-        #expect(playedVolumes == [0.25])
+        #expect(playedSettings.count == 1)
+        #expect(playedSettings.first?.volume == 0.25)
+        #expect(playedSettings.first?.soundChoice == .knock)
         #expect(PokeSettings.load(from: fixture.defaults) == fixture.module.settings)
 
         fixture.hotkeys.press(keyCode: 17)
@@ -125,7 +128,7 @@ private struct Fixture {
     init(
         trusted: Bool = true,
         conflictingKeyCode: UInt32? = nil,
-        playSound: @escaping @MainActor (Double) -> Void = { _ in }
+        playSound: @escaping @MainActor (PokeSettings) -> Void = { _ in }
     ) {
         hotkeys = ModuleTestHotkeys(conflictingKeyCode: conflictingKeyCode)
         context = AppActionContext(hotkeys: hotkeys, overlays: overlays)

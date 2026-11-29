@@ -11,7 +11,9 @@ import Testing
         mood: 0.8,
         flashes: false,
         soundEnabled: false,
-        volume: 0.25
+        volume: 0.25,
+        soundChoice: .custom,
+        customSoundFile: "tap.wav"
     )
     settings.save(to: defaults)
     #expect(PokeSettings.load(from: defaults) == settings)
@@ -35,4 +37,16 @@ import Testing
     """
     defaults.set(Data(json.utf8), forKey: PokeSettings.storageKey)
     #expect(PokeSettings.load(from: defaults).size == 96)
+}
+
+@Test func testOldPokeSettingsDecodeWithDefaultSoundChoice() throws {
+    let json = """
+    {"style":"hand","colorHex":"#FFFFFF","size":500,"mood":-1,
+    "flashes":false,"soundEnabled":false,"volume":2}
+    """
+    let settings = try JSONDecoder().decode(PokeSettings.self, from: Data(json.utf8))
+    #expect(settings == PokeSettings(
+        style: .hand, colorHex: "#FFFFFF", size: 96, mood: 0,
+        flashes: false, soundEnabled: false, volume: 1, soundChoice: .pop
+    ))
 }

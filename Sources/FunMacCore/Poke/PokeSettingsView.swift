@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension PokeStyle {
     var title: String {
@@ -26,6 +27,7 @@ extension PokeStyle {
 /// caller decides where it is saved.
 public struct PokeSettingsView: View {
     @Binding private var settings: PokeSettings
+    @StateObject private var soundImport = SoundImportState()
 
     public init(settings: Binding<PokeSettings>) {
         _settings = settings
@@ -73,6 +75,25 @@ public struct PokeSettingsView: View {
             Section("Sound") {
                 Toggle("Play sound on tap", isOn: $settings.soundEnabled)
 
+                Picker("Tap sound", selection: $settings.soundChoice) {
+                    ForEach(PokeSoundChoice.allCases, id: \.self) { choice in
+                        Text(choice.title).tag(choice)
+                    }
+                }
+
+                HStack {
+                    Button("Import sound…", action: importSound)
+                        .disabled(soundImport.inProgress)
+                    Button("Preview") { PokeSound.play(settings: settings) }
+                        .disabled(!PokeSound.shouldPlay(settings: settings))
+                }
+
+                if let error = soundImport.error {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+
                 LabeledContent("Volume") {
                     Slider(value: volumeBinding, in: 0...1)
                         .disabled(!settings.soundEnabled)
@@ -80,6 +101,34 @@ public struct PokeSettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func importSound() {
+        soundImport.inProgress = true
+        soundImport.error = nil
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.aiff, .wav, .mp3, .mpeg4Audio]
+        Task {
+            defer { soundImport.inProgress = false }
+            guard await panel.begin() == .OK, let url = panel.url else { return }
+            do {
+                let filename = try await Task.detached(priority: .userInitiated) {
+                    try PokeSound.importFile(url)
+                }.value
+                var updated = settings
+                updated.customSoundFile = filename
+                updated.soundChoice = .custom
+                settings = updated
+            } catch {
+                soundImport.error = error.localizedDescription
+            }
+        }
+    }
+
+    @MainActor
+    private final class SoundImportState: ObservableObject {
+        @Published var inProgress = false
+        @Published var error: String?
     }
 
     // MARK: - Bindings that keep values in range

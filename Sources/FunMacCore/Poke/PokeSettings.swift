@@ -22,6 +22,8 @@ public struct PokeSettings: Codable, Equatable, Sendable {
     public var flashes: Bool
     public var soundEnabled: Bool
     public var volume: Double
+    public var soundChoice: PokeSoundChoice
+    public var customSoundFile: String?
 
     public init(
         style: PokeStyle = .glove,
@@ -30,7 +32,9 @@ public struct PokeSettings: Codable, Equatable, Sendable {
         mood: Double = 0.5,
         flashes: Bool = true,
         soundEnabled: Bool = true,
-        volume: Double = 0.6
+        volume: Double = 0.6,
+        soundChoice: PokeSoundChoice = .pop,
+        customSoundFile: String? = nil
     ) {
         self.style = style
         self.colorHex = colorHex
@@ -39,6 +43,23 @@ public struct PokeSettings: Codable, Equatable, Sendable {
         self.flashes = flashes
         self.soundEnabled = soundEnabled
         self.volume = Self.clamp(volume, to: 0...1)
+        self.soundChoice = soundChoice
+        self.customSoundFile = customSoundFile
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            style: values.decode(PokeStyle.self, forKey: .style),
+            colorHex: values.decode(String.self, forKey: .colorHex),
+            size: values.decode(Double.self, forKey: .size),
+            mood: values.decode(Double.self, forKey: .mood),
+            flashes: values.decode(Bool.self, forKey: .flashes),
+            soundEnabled: values.decode(Bool.self, forKey: .soundEnabled),
+            volume: values.decode(Double.self, forKey: .volume),
+            soundChoice: values.decodeIfPresent(PokeSoundChoice.self, forKey: .soundChoice) ?? .pop,
+            customSoundFile: values.decodeIfPresent(String.self, forKey: .customSoundFile)
+        )
     }
 
     /// Loads settings, falling back to defaults when nothing is stored or the
@@ -65,7 +86,9 @@ public struct PokeSettings: Codable, Equatable, Sendable {
             mood: mood,
             flashes: flashes,
             soundEnabled: soundEnabled,
-            volume: volume
+            volume: volume,
+            soundChoice: soundChoice,
+            customSoundFile: customSoundFile
         )
     }
 
