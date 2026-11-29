@@ -20,11 +20,15 @@ public final class LauncherModel {
     public var sidebarSelection: SidebarItem?
 
     private let registry: ModuleRegistry
+    private let onQuit: @MainActor () -> Void
 
-    public init(registry: ModuleRegistry) {
+    public init(registry: ModuleRegistry, onQuit: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }) {
         self.registry = registry
+        self.onQuit = onQuit
         reload()
     }
+
+    func quit() { onQuit() }
 
     public var enabledEntries: [Entry] {
         entries.filter(\.isEnabled)
@@ -81,9 +85,7 @@ public struct LauncherView: View {
                 .buttonStyle(.borderless)
                 .help("Open FunMac window")
                 .accessibilityLabel("Open FunMac window")
-                Button {
-                    NSApp.terminate(nil)
-                } label: {
+                Button(action: model.quit) {
                     Label("Quit FunMac", systemImage: "power")
                         .labelStyle(.iconOnly)
                 }
@@ -213,9 +215,7 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Button {
-                    NSApp.terminate(nil)
-                } label: {
+                Button(action: model.quit) {
                     Label("Quit FunMac", systemImage: "power")
                 }
             }

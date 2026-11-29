@@ -4,16 +4,25 @@ import FunMacCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let registry = ModuleRegistry(defaults: .standard, context: AppActionContext())
+    private let cursorHider: CursorHiding
     private var statusItemController: StatusItemController?
     private var panelController: PanelController?
     private var mainWindowController: MainWindowController?
+
+    init(cursorHider: CursorHiding) {
+        self.cursorHider = cursorHider
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
         registry.register(HelloModule())
-        registry.register(PokeModule())
-        let model = LauncherModel(registry: registry)
+        registry.register(PokeModule(cursorHider: cursorHider))
+        let model = LauncherModel(registry: registry) { [weak self] in
+            self?.cursorHider.show()
+            NSApp.terminate(nil)
+        }
 
         let mainWindow = MainWindowController(model: model)
         mainWindowController = mainWindow
@@ -26,6 +35,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItemController = StatusItemController { [weak panel] button in
             panel?.toggle(relativeTo: button)
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        cursorHider.show()
     }
 }
 
