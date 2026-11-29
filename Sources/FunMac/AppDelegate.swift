@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
 
         registry.register(HelloModule())
+        registry.register(PokeModule())
         let model = LauncherModel(registry: registry)
 
         let mainWindow = MainWindowController(model: model)

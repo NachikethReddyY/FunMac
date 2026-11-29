@@ -42,6 +42,10 @@ public final class LauncherModel {
         )
     }
 
+    func settingsView(for id: String) -> AnyView? {
+        registry.all.first { $0.id == id }?.settingsView
+    }
+
     private func reload() {
         entries = registry.all.map { module in
             Entry(
@@ -164,11 +168,15 @@ public struct ExpandedView: View {
         switch model.sidebarSelection {
         case .module(let id):
             if let entry = model.entries.first(where: { $0.id == id && $0.isEnabled }) {
-                ContentUnavailableView(
-                    entry.name,
-                    systemImage: entry.symbol,
-                    description: Text("This module has no full view yet.")
-                )
+                if let settings = model.settingsView(for: id) {
+                    settings.navigationTitle(entry.name)
+                } else {
+                    ContentUnavailableView(
+                        entry.name,
+                        systemImage: entry.symbol,
+                        description: Text("This module has no full view yet.")
+                    )
+                }
             } else {
                 ContentUnavailableView(
                     "Module unavailable",

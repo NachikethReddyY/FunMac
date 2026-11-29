@@ -47,8 +47,13 @@ public protocol FunModule: AnyObject {
     var name: String { get }
     var symbol: String { get }
     var actions: [FunAction] { get }
+    var settingsView: AnyView? { get }
     func start(context: ActionContext)
     func stop()
+}
+
+public extension FunModule {
+    var settingsView: AnyView? { nil }
 }
 
 @MainActor
