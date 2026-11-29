@@ -139,7 +139,7 @@ Tests/FunMacCoreTests/                    one test file per pure type above
   - `struct ClickRateTracker { mutating func record(at: TimeInterval) -> Double }` returns boost 0...0.5: `min(0.5, 0.1 * Double(clicksInLast1s - 1))`.
   - `struct PokeSettings: Codable { var style: PokeStyle (.hand, .paw, .arrow); var colorHex: String; var size: Double (24...96, default 48); var mood: Double (default 0.5); var flashes: Bool; var soundEnabled: Bool; var volume: Double (0...1, default 0.6) }` with `PokeSettings.load(from: UserDefaults)` / `save(to:)`, corrupt data -> defaults.
 
-- [ ] **Step 1: Failing tests:** `testMoodEndpoints` (0 -> 1.0/8/0.6, 1 -> 1.8/40/1.6); `testMoodClampsOutOfRange` (-3 and 7); `testSingleClickHasNoBoost`; `testFiveClicksInOneSecondCapsBoostAt0_5`; `testClicksOlderThanOneSecondDropOut`; `testSettingsRoundTrip`; `testCorruptSettingsFallBackToDefaults`; `testSizeClampedTo24_96`.
+- [ ] **Step 1: Failing tests:** `testMoodEndpoints` (0 -> 1.0/8/0.6, 1 -> 1.8/40/1.6); `testMoodClampsOutOfRange` (-3 and 7); `testSingleClickHasNoBoost`; `testFiveClicksInOneSecondCapsBoostAt0_5` (five clicks = 0.4 by the formula; more clicks cap at exactly 0.5); `testClicksOlderThanOneSecondDropOut`; `testSettingsRoundTrip`; `testCorruptSettingsFallBackToDefaults`; `testSizeClampedTo24_96`.
 - [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. **Step 5:** Commit `feat(poke): add mood curve, click rate and settings`.
 
 ### Task 7: Poke pointer overlay and tap animation
