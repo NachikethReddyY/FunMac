@@ -3,9 +3,9 @@ import AppKit
 @MainActor
 final class StatusItemController: NSObject {
     private let statusItem: NSStatusItem
-    private let onClick: () -> Void
+    private let onClick: (NSStatusBarButton) -> Void
 
-    init(onClick: @escaping () -> Void) {
+    init(onClick: @escaping (NSStatusBarButton) -> Void) {
         self.onClick = onClick
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
@@ -19,6 +19,7 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func clicked() {
-        onClick()
+        guard let button = statusItem.button else { return }
+        onClick(button)
     }
 }
