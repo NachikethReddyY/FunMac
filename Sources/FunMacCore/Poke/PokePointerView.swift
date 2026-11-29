@@ -39,15 +39,23 @@ public struct PokePointerView: View {
                     Image(systemName: settings.style.symbolName)
                         .font(.system(size: settings.size, weight: .regular))
                         .foregroundStyle(pointerColor)
+                        .shadow(color: .black.opacity(0.9), radius: 0, x: 1.5, y: 1.5)
+                        .shadow(color: .black.opacity(0.9), radius: 0, x: -1.5, y: -1.5)
+                        .shadow(color: .black.opacity(0.5), radius: 4)
                         .rotationEffect(.degrees(state.tapCount.isMultiple(of: 2) ? 0 : angle))
                         .scaleEffect(state.tapCount.isMultiple(of: 2) ? 1 : scale)
                 }
                 .animation(.spring(duration: 0.12), value: state.tapCount)
-                .position(x: localPosition.x, y: screen.frame.height - localPosition.y)
+                .position(x: localPosition.x + tipOffset(settings), y: screen.frame.height - localPosition.y + tipOffset(settings))
             }
         }
         .frame(width: screen.frame.width, height: screen.frame.height, alignment: .topLeading)
         .allowsHitTesting(false)
+    }
+
+    /// Shifts the glyph so its fingertip/arrow tip sits on the real cursor hotspot.
+    private func tipOffset(_ settings: PokeSettings) -> CGFloat {
+        settings.style == .paw ? 0 : settings.size * 0.4
     }
 
     private static func pointerColor(hex: String) -> Color {

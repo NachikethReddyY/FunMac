@@ -24,7 +24,7 @@ public struct PokeSettings: Codable, Equatable, Sendable {
 
     public init(
         style: PokeStyle = .hand,
-        colorHex: String = "#FFFFFF",
+        colorHex: String = "#FF9500",
         size: Double = 48,
         mood: Double = 0.5,
         flashes: Bool = true,

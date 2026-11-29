@@ -76,6 +76,9 @@ public final class OverlayService: OverlayServing {
                 defer: false
             )
             panel.ignoresMouseEvents = true
+            panel.hidesOnDeactivate = false
+            panel.isFloatingPanel = true
+            panel.becomesKeyOnlyIfNeeded = true
             panel.backgroundColor = .clear
             panel.isOpaque = false
             panel.hasShadow = false

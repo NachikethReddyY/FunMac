@@ -35,6 +35,7 @@ import Testing
     #expect(PokeColorHex.format(rgb) == "#FF0080")
 }
 
-@Test func testWhiteMatchesDefaultSettingsColour() {
-    #expect(PokeColorHex.format(.white) == PokeSettings().colorHex)
+@Test func testDefaultSettingsColourIsOrangeAndParsesCleanly() {
+    #expect(PokeSettings().colorHex == "#FF9500")
+    #expect(PokeColorHex.format(PokeColorHex.parse(PokeSettings().colorHex)) == "#FF9500")
 }
