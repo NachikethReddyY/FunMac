@@ -3,34 +3,28 @@
 Everything built so far is on `main`. This file records what was asked
 for but **not done yet**, plus findings, so work can resume on a fresh Mac.
 
-## Requested, not built yet
+## Built since the first notes (all merged to main, none heard or seen on screen yet)
 
-1. **Tap sound must carry into calls.** `PokeSound` uses `NSSound` with
-   the system "Pop" sound, which can be routed as an alert sound and may
-   not be captured by "share system audio" in Zoom/Meet/Loom. Plan: play
-   through `AVAudioPlayer` (a small pool, preloaded) so it is normal app
-   audio. Verify in a real call with system audio shared.
-2. **Sound options:** a few built-in tap sounds, plus importing a custom
-   audio file (stored per user), plus mute and volume.
-3. **Menu bar controls:** quick Poke on/off, Presentation Mode on/off,
-   sound on/off and a volume slider reachable from the menu bar panel.
-4. **Launch at login for the app** (`SMAppService.mainApp`), with a
-   Settings toggle. **Poke itself must NOT start at login.** It should
-   start off on every launch and only turn on via the hotkey (control +
-   option + P) or the menu bar controls. Today the module's enabled state
-   is persisted, so Poke can come back on at launch; change that.
-5. **Presentation Mode hotkey (control + option + T) is reported not
-   working.** Not yet diagnosed on a real machine. Leading hypotheses:
-   - Accessibility permission: the app is signed ad hoc
-     (`codesign --sign -`), so every rebuild changes its code identity and
-     macOS drops the Accessibility grant. Fix: sign with a stable
-     identity (an Apple Developer ID once Xcode and an account exist, or
-     a local self-signed certificate) and re-grant once.
-   - `togglePresentation()` silently returns early unless the engine is
-     running and the Presentation hotkey token is registered; add visible
-     feedback (an on-screen message) for every failure path.
-   - Never exercised against a real event tap. Test with the exit hotkey
-     ready, on a presentation app (Keynote/Slides).
+- **Call audio:** tap sound now plays through `AVAudioPlayer` (12-player pool)
+  as normal app audio. Check it in a real call with system audio shared.
+- **Sound options:** five macOS sounds, a synthesized knock, custom file
+  import (10 MB / 10 s cap), preview, volume, mute.
+- **Menu bar controls:** panel has a Poke section (Poke switch, Presentation
+  Mode switch, Sound switch, volume slider, hotkey hints, status line).
+- **Launch at login:** Settings toggle using `SMAppService.mainApp`
+  (off by default). Poke itself still starts OFF at every launch.
+- **Presentation Mode hotkey:** works even when Poke is off, asks for
+  Accessibility, shows an on-screen message on failure, and only starts the
+  click tap after the badge and exit hotkey are in place. Still untested
+  against a real event tap. `CODESIGN_IDENTITY` env var in build.sh lets a
+  stable identity keep the Accessibility grant across rebuilds.
+
+## Still to verify on a real Mac
+
+- Presentation Mode: grant Accessibility, press control+option+T in Keynote,
+  confirm clicks only tap, keyboard works, menu bar clickable, hotkey exits.
+- Sound in a Zoom/Meet/Loom screen share.
+- Panel layout (320x500), Settings > Startup, login item approval flow.
 
 ## Also unverified on real hardware
 
