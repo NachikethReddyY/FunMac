@@ -19,11 +19,19 @@ public final class LauncherModel {
     /// needs SwiftUI macro plugins that the Command Line Tools lack.
     public var sidebarSelection: SidebarItem?
 
+    /// Backs the "Launch FunMac at login" toggle in Settings.
+    public let launchAtLogin: LaunchAtLoginModel
+
     private let registry: ModuleRegistry
     private let onQuit: @MainActor () -> Void
 
-    public init(registry: ModuleRegistry, onQuit: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }) {
+    public init(
+        registry: ModuleRegistry,
+        launchAtLogin: LaunchAtLoginModel,
+        onQuit: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }
+    ) {
         self.registry = registry
+        self.launchAtLogin = launchAtLogin
         self.onQuit = onQuit
         reload()
     }
@@ -212,6 +220,20 @@ struct SettingsView: View {
                     Toggle(isOn: model.isEnabledBinding(for: entry.id)) {
                         Label(entry.name, systemImage: entry.symbol)
                     }
+                }
+            }
+            Section("Startup") {
+                Toggle(isOn: Binding(
+                    get: { model.launchAtLogin.isEnabled },
+                    set: { model.launchAtLogin.setEnabled($0) }
+                )) {
+                    Text("Launch FunMac at login")
+                }
+                if let hint = model.launchAtLogin.hint {
+                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                }
+                if let error = model.launchAtLogin.errorMessage {
+                    Text(error).font(.caption).foregroundStyle(.red)
                 }
             }
             Section {
