@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import FunMacCore
 
@@ -16,7 +17,10 @@ private final class FakeModule: FunModule {
 }
 
 @MainActor private struct EmptyHotkeys: HotkeyServing {}
-@MainActor private struct EmptyOverlays: OverlayServing {}
+@MainActor private struct EmptyOverlays: OverlayServing {
+    func show<V: View>(id: String, level: OverlayLevel, @ViewBuilder content: @escaping (ScreenInfo) -> V) {}
+    func hide(id: String) {}
+}
 
 @MainActor
 private struct FakeContext: ActionContext {
