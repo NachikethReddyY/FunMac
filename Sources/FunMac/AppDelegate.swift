@@ -18,8 +18,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
 
         registry.register(HelloModule())
-        registry.register(PokeModule(cursorHider: cursorHider))
-        let model = LauncherModel(registry: registry) { [weak self] in
+        let poke = PokeModule(cursorHider: cursorHider)
+        registry.register(poke)
+        let model = LauncherModel(
+            registry: registry,
+            pokeModule: poke,
+            launchAtLogin: LaunchAtLoginModel(controller: SystemLaunchAtLogin())
+        ) { [weak self] in
             self?.cursorHider.show()
             NSApp.terminate(nil)
         }
