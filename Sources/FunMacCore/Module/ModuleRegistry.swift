@@ -8,9 +8,9 @@ public final class ModuleRegistry {
     private var modules: [String: any FunModule] = [:]
     private var registrationOrder: [String] = []
 
-    public init(defaults: UserDefaults) {
+    public init(defaults: UserDefaults, context: ActionContext = AppActionContext()) {
         self.defaults = defaults
-        self.context = EmptyActionContext()
+        self.context = context
     }
 
     public var all: [any FunModule] {

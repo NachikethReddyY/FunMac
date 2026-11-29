@@ -3,7 +3,7 @@ import FunMacCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let registry = ModuleRegistry(defaults: .standard)
+    private let registry = ModuleRegistry(defaults: .standard, context: AppActionContext())
     private var statusItemController: StatusItemController?
     private var panelController: PanelController?
     private var mainWindowController: MainWindowController?

@@ -27,7 +27,10 @@ public struct FunAction {
     }
 }
 
-@MainActor public protocol HotkeyServing {}
+@MainActor public protocol HotkeyServing {
+    func register(_ combo: KeyCombo, owner: String, handler: @escaping () -> Void) throws -> HotkeyToken
+    func unregister(_ token: HotkeyToken)
+}
 @MainActor public protocol OverlayServing {
     func show<V: View>(id: String, level: OverlayLevel, @ViewBuilder content: @escaping (ScreenInfo) -> V)
     func hide(id: String)
@@ -49,13 +52,12 @@ public protocol FunModule: AnyObject {
 }
 
 @MainActor
-struct EmptyActionContext: ActionContext {
-    let hotkeys: HotkeyServing = EmptyHotkeyService()
-    let overlays: OverlayServing = EmptyOverlayService()
-}
+public struct AppActionContext: ActionContext {
+    public let hotkeys: HotkeyServing
+    public let overlays: OverlayServing
 
-@MainActor private struct EmptyHotkeyService: HotkeyServing {}
-@MainActor private struct EmptyOverlayService: OverlayServing {
-    func show<V: View>(id: String, level: OverlayLevel, @ViewBuilder content: @escaping (ScreenInfo) -> V) {}
-    func hide(id: String) {}
+    public init(hotkeys: HotkeyServing = HotkeyService(), overlays: OverlayServing = OverlayService()) {
+        self.hotkeys = hotkeys
+        self.overlays = overlays
+    }
 }
