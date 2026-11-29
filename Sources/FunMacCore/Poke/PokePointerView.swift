@@ -36,6 +36,7 @@ public struct PokePointerView: View {
             }
             .position(x: hotspot.x + glyphOffset, y: hotspot.y + glyphOffset)
             .opacity(visible ? 1 : 0)
+            .zIndex(1) // the hand always draws over the comic bursts
 
             if settings.flashes && !bursts.isEmpty {
                 TimelineView(.animation) { _ in
