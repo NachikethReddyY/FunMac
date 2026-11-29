@@ -1,4 +1,4 @@
-# FunMac design (draft v0.1)
+# FunMac design (draft v0.2)
 
 Status: draft for review. Items marked **[my call]** are proposals, not
 decisions. Items marked **[open]** need an answer from the owner.
@@ -8,6 +8,13 @@ decisions. Items marked **[open]** need an answer from the owner.
 Make the Mac fun again. Rather than many mini apps, one hub app that
 hosts many mini-apps ("modules"). It lives in the menu bar, opens as a
 small panel, and expands into a full desktop-style environment.
+
+**Core idea (confirmed by owner):** FunMac is a set of small, tiny
+**actions** that enhance the Mac experience and make it fun again. It is
+*not* a replacement for full apps. Each feature is one small thing you
+trigger (menu bar click or shortcut) and something happens on screen.
+Examples planned: wallpaper switcher, clipboard "drying rack", Pokey.
+More will follow, so adding one must be cheap.
 
 ## 2. Prior art (researched)
 
@@ -79,6 +86,9 @@ Anti-goals (failure even if it "works")
    +---------+-----------------------------------------+
 ```
 
+- The panel and window are the **launcher and manager**, not the main
+  experience. The main experience is the action itself: click or hotkey,
+  then something happens on screen.
 - Panel: small, fast, glanceable. Module tiles + each module's compact view.
 - Expanded window: sidebar of installed modules + the module's full view.
 - No Dock icon while only the panel is used; **[my call]** show a Dock
@@ -124,19 +134,38 @@ FunMac/
   docs/
 ```
 
-Module contract (sketch):
+Module contract (sketch). A module is a bundle of one or more
+**actions**, plus optional UI:
 
 ```swift
 protocol FunModule: Identifiable {
     var id: String { get }
     var name: String { get }
-    var symbol: String { get }          // SF Symbol name
-    var compactView: AnyView { get }    // shown in the panel
-    var fullView: AnyView { get }       // shown in the expanded window
-    func start()                        // called when enabled
-    func stop()                         // called when disabled
+    var symbol: String { get }            // SF Symbol name
+    var actions: [FunAction] { get }      // things you can trigger
+    var panelView: AnyView? { get }       // optional compact UI
+    var settingsView: AnyView? { get }    // optional settings
+    var menuBarIcon: MenuBarIconSpec? { get } // optional own icon
+    func start()                          // when enabled
+    func stop()                           // when disabled
+}
+
+struct FunAction {
+    let id: String
+    let title: String
+    let symbol: String
+    let defaultShortcut: KeyCombo?        // host registers it globally
+    let run: (ActionContext) -> Void      // ctx gives overlay + services
 }
 ```
+
+Host services available to every action (the "shell" is mostly this):
+- **Global hotkeys:** host owns registration and resolves conflicts.
+- **Overlay layer:** transparent, click-through-by-default windows that
+  an action can place above or below app windows (a rack, a pet, effects).
+  Core from M1, not a later milestone.
+- **Optional own menu bar icon** per module, if the owner wants one.
+- Settings storage, permissions helper, launch at login.
 
 - `ModuleRegistry` lists all compiled-in modules and which are enabled
   (persisted). Disabled modules are not started and do not appear.
@@ -156,11 +185,14 @@ Decided by the owner
 - Repo on GitHub from the start; Mac is being reset.
 - First deliverable: design + repo, review before building code.
 
+Answered
+1. "Fun" = small actions that enhance Mac apps/experience (see core
+   idea). Not widgets, not full-app replacements.
+
 **[open]** Needs the owner's answer
-1. What does "fun" mean first: glanceable widgets, small tools, or
-   desktop decoration? Decides which sample modules we write first.
 2. What is the "expanded desktop environment": a normal resizable
-   window, or a full-screen layer over the desktop?
+   window, or a full-screen layer over the desktop? (It now only
+   manages/launches actions, so a normal window is the cheap default.)
 3. Minimum macOS version. **[my call]** macOS 15+ (new Mac, newest APIs).
 4. Public or private repo, and a license. **[my call]** private, no
    license yet.
@@ -178,8 +210,9 @@ Decided by the owner
 ## 9. Milestones
 
 - M0 design (this doc) -> review
-- M1 shell: status item, panel, expand-to-window, Hello module
+- M1 shell: status item, panel, expand-to-window, global hotkeys,
+  overlay layer, one Hello action that proves all of it
 - M2 module system, settings, enable/disable, launch at login
-- M3 first real modules (depends on open question 1)
-- M4 desktop overlay modules
+- M3 first real actions: wallpaper switcher, clipboard drying rack,
+  Pokey (owner to describe when we reach it)
 - M5 signing, notarization, DMG/Homebrew (needs Apple Developer account)
