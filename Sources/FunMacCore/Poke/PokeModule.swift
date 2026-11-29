@@ -18,7 +18,7 @@ public final class PokeModule: FunModule {
     private let defaults: UserDefaults
     private let tapper: EventTapping
     private let trusted: () -> Bool
-    private let playSound: @MainActor (Double) -> Void
+    private let playSound: @MainActor (PokeSettings) -> Void
     private let cursorHider: CursorHiding?
     private var context: ActionContext?
     private var engine: PokeEngine?
@@ -26,7 +26,14 @@ public final class PokeModule: FunModule {
     private var hotkeyTokens: [HotkeyToken] = []
 
     public var settings: PokeSettings {
-        didSet { settings.save(to: defaults) }
+        didSet {
+            settings.save(to: defaults)
+            if settings.soundChoice != oldValue.soundChoice ||
+                settings.customSoundFile != oldValue.customSoundFile ||
+                (PokeSound.shouldPlay(settings: settings) && !PokeSound.shouldPlay(settings: oldValue)) {
+                PokeSound.preload(settings: settings)
+            }
+        }
     }
     public private(set) var hotkeyError: String?
     public private(set) var presentationError: String?
@@ -35,13 +42,14 @@ public final class PokeModule: FunModule {
         self.init(
             defaults: defaults, tapper: CGEventTapper(), trusted: { AXIsProcessTrusted() }, cursorHider: cursorHider
         )
+        PokeSound.preload(settings: settings)
     }
 
     init(
         defaults: UserDefaults,
         tapper: EventTapping,
         trusted: @escaping () -> Bool,
-        playSound: @escaping @MainActor (Double) -> Void = PokeSound.play,
+        playSound: @escaping @MainActor (PokeSettings) -> Void = PokeSound.play,
         cursorHider: CursorHiding? = nil
     ) {
         self.defaults = defaults
@@ -82,8 +90,8 @@ public final class PokeModule: FunModule {
         engine = PokeEngine(overlays: context.overlays, settings: { [weak self] in
             self?.settings ?? PokeSettings()
         }, cursorHider: cursorHider, onClick: { [weak self] in
-            guard let self, settings.soundEnabled else { return }
-            playSound(settings.volume)
+            guard let self, PokeSound.shouldPlay(settings: settings) else { return }
+            playSound(settings)
         })
         presentation = PresentationMode(tapper: tapper, trusted: trusted, onDisable: { [weak self] in
             MainActor.assumeIsolated {
