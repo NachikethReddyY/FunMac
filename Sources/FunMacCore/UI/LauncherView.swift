@@ -1,3 +1,4 @@
+import AppKit
 import Observation
 import SwiftUI
 
@@ -76,6 +77,15 @@ public struct LauncherView: View {
                 .buttonStyle(.borderless)
                 .help("Open FunMac window")
                 .accessibilityLabel("Open FunMac window")
+                Button {
+                    NSApp.terminate(nil)
+                } label: {
+                    Label("Quit FunMac", systemImage: "power")
+                        .labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless)
+                .help("Quit FunMac")
+                .accessibilityLabel("Quit FunMac")
             }
 
             if model.entries.isEmpty {
@@ -192,6 +202,13 @@ struct SettingsView: View {
                     Toggle(isOn: model.isEnabledBinding(for: entry.id)) {
                         Label(entry.name, systemImage: entry.symbol)
                     }
+                }
+            }
+            Section {
+                Button {
+                    NSApp.terminate(nil)
+                } label: {
+                    Label("Quit FunMac", systemImage: "power")
                 }
             }
         }
