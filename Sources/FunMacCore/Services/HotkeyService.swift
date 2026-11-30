@@ -72,6 +72,18 @@ public final class HotkeyService: HotkeyServing {
         registry.release(token)
     }
 
+    /// Claims `combo` for `owner` in the shared registry without registering it
+    /// with Carbon. For chords that another feature dispatches itself, such as
+    /// Hyper Key bindings. Conflicts with Carbon hotkeys are reported the same way.
+    public func reserve(_ combo: KeyCombo, owner: String) throws -> HotkeyToken {
+        try registry.claim(combo, owner: owner)
+    }
+
+    /// Releases a claim made by `reserve`.
+    public func releaseReservation(_ token: HotkeyToken) {
+        registry.release(token)
+    }
+
     private func installHandlerIfNeeded() throws {
         guard eventHandler == nil else { return }
         var eventType = EventTypeSpec(

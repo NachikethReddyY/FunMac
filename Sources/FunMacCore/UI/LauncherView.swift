@@ -2,47 +2,44 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Shared view state over `ModuleRegistry`. The registry is not observable,
-/// so every change goes through here and refreshes `entries`.
+/// Shared view state for the panel and the window. Every change goes
+/// through `HubModel`, which owns install, enable, run and shortcut state.
 @MainActor
 @Observable
 public final class LauncherModel {
-    public struct Entry: Identifiable, Equatable {
-        public let id: String
-        public let name: String
-        public let symbol: String
-        public let isEnabled: Bool
-    }
-
-    public private(set) var entries: [Entry] = []
     /// Sidebar selection of the expanded window. Kept here because `@State`
     /// needs SwiftUI macro plugins that the Command Line Tools lack.
     public var sidebarSelection: SidebarItem?
+    /// Search text on the Features page. Kept here, like the selection.
+    public var featuresQuery = ""
 
+    public let hub: HubModel
     /// Backs the "Launch FunMac at login" toggle in Settings.
     public let launchAtLogin: LaunchAtLoginModel
+    /// Hyper Key's view model, if the build has it. Its feature page embeds the settings.
+    public let hyperKey: HyperKeyModel?
 
-    private let registry: ModuleRegistry
     private let pokeModule: PokeModule?
     private let onQuit: @MainActor () -> Void
 
     public init(
-        registry: ModuleRegistry,
+        hub: HubModel,
         pokeModule: PokeModule? = nil,
         launchAtLogin: LaunchAtLoginModel,
+        hyperKey: HyperKeyModel? = nil,
         onQuit: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }
     ) {
-        self.registry = registry
+        self.hub = hub
         self.pokeModule = pokeModule
         self.launchAtLogin = launchAtLogin
+        self.hyperKey = hyperKey
         self.onQuit = onQuit
-        reload()
     }
 
-    /// The shared Poke module, only while Poke is enabled. Reads `entries`,
-    /// so the panel updates when the Poke tile is switched.
+    /// The shared Poke module, only while Poke is installed and enabled.
     var poke: PokeModule? {
-        guard let pokeModule, entries.first(where: { $0.id == pokeModule.id })?.isEnabled == true else {
+        guard let pokeModule,
+              hub.installedRows.first(where: { $0.id == pokeModule.id })?.isEnabled == true else {
             return nil
         }
         return pokeModule
@@ -50,39 +47,19 @@ public final class LauncherModel {
 
     func quit() { onQuit() }
 
-    public var enabledEntries: [Entry] {
-        entries.filter(\.isEnabled)
-    }
-
-    public func setEnabled(_ id: String, _ on: Bool) {
-        registry.setEnabled(id, on)
-        reload()
-    }
-
-    public func isEnabledBinding(for id: String) -> Binding<Bool> {
+    func isEnabledBinding(for id: String) -> Binding<Bool> {
         Binding(
-            get: { self.entries.first { $0.id == id }?.isEnabled ?? false },
-            set: { self.setEnabled(id, $0) }
+            get: { self.hub.installedRows.first { $0.id == id }?.isEnabled ?? false },
+            set: { self.hub.setEnabled(id, $0) }
         )
     }
 
     func settingsView(for id: String) -> AnyView? {
-        registry.all.first { $0.id == id }?.settingsView
-    }
-
-    private func reload() {
-        entries = registry.all.map { module in
-            Entry(
-                id: module.id,
-                name: module.name,
-                symbol: module.symbol,
-                isEnabled: registry.isEnabled(module.id)
-            )
-        }
+        hub.settingsView(moduleID: id)
     }
 }
 
-/// The compact panel shown under the menu bar icon.
+/// The compact panel shown under the menu bar icon. Installed features only.
 public struct LauncherView: View {
     private let model: LauncherModel
     private let onExpand: () -> Void
@@ -122,19 +99,26 @@ public struct LauncherView: View {
                 Divider()
             }
 
-            if model.entries.isEmpty {
+            if model.hub.installedRows.isEmpty {
                 Spacer()
-                Text("No modules installed")
-                    .foregroundStyle(.secondary)
+                VStack(spacing: 6) {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                    Text("Get features in Features")
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
             } else {
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 10) {
-                        ForEach(model.entries) { entry in
+                        ForEach(model.hub.installedRows) { row in
                             ModuleTile(
-                                name: entry.name,
-                                symbol: entry.symbol,
-                                isOn: model.isEnabledBinding(for: entry.id)
+                                name: row.name,
+                                symbol: row.symbol,
+                                isOn: model.isEnabledBinding(for: row.id),
+                                actions: row.actions,
+                                onRun: { actionID in model.hub.run(actionID: actionID, in: row.id) }
                             )
                         }
                     }
@@ -149,11 +133,26 @@ public struct LauncherView: View {
 
 /// Sidebar selection in the expanded window.
 public enum SidebarItem: Hashable {
+    /// The catalog of features, with Install and Open.
+    case features
+    /// One installed feature's detail page.
     case module(String)
+    /// Launch at login and Quit.
     case settings
+
+    /// The item to show for `selection`. A missing selection, or a feature
+    /// that is no longer installed, falls back to Features.
+    public static func resolved(_ selection: SidebarItem?, installedIDs: [String]) -> SidebarItem {
+        guard let selection else { return .features }
+        if case .module(let id) = selection, !installedIDs.contains(id) {
+            return .features
+        }
+        return selection
+    }
 }
 
-/// The expanded window's content: enabled modules and Settings in a sidebar.
+/// The expanded window: Features at the top, installed features grouped by
+/// category, and Settings at the bottom of the sidebar.
 public struct ExpandedView: View {
     private let model: LauncherModel
 
@@ -164,10 +163,19 @@ public struct ExpandedView: View {
     public var body: some View {
         NavigationSplitView {
             List(selection: selectionBinding) {
-                Section("Modules") {
-                    ForEach(model.enabledEntries) { entry in
-                        Label(entry.name, systemImage: entry.symbol)
-                            .tag(SidebarItem.module(entry.id))
+                Section {
+                    Label("Features", systemImage: "square.grid.2x2")
+                        .tag(SidebarItem.features)
+                }
+                ForEach(ModuleCategory.allCases, id: \.self) { category in
+                    let rows = installedRows(in: category)
+                    if !rows.isEmpty {
+                        Section(category.title) {
+                            ForEach(rows) { row in
+                                Label(row.name, systemImage: row.symbol)
+                                    .tag(SidebarItem.module(row.id))
+                            }
+                        }
                     }
                 }
                 Section {
@@ -175,14 +183,18 @@ public struct ExpandedView: View {
                         .tag(SidebarItem.settings)
                 }
             }
+            // The window's title bar is transparent, so the list starts at the
+            // top edge. This inset keeps the first item clear of the traffic lights.
+            .contentMargins(.top, 28, for: .scrollContent)
             .navigationSplitViewColumnWidth(min: 170, ideal: 200)
         } detail: {
             detail
         }
         .onAppear {
-            if model.sidebarSelection == nil {
-                model.sidebarSelection = model.enabledEntries.first.map { .module($0.id) } ?? .settings
-            }
+            model.sidebarSelection = SidebarItem.resolved(
+                model.sidebarSelection,
+                installedIDs: model.hub.installedRows.map(\.id)
+            )
         }
     }
 
@@ -193,55 +205,32 @@ public struct ExpandedView: View {
         )
     }
 
+    /// The installed features in `category`, in installed order.
+    private func installedRows(in category: ModuleCategory) -> [HubModel.InstalledRow] {
+        model.hub.installedRows.filter {
+            (ModuleCatalog.entry(id: $0.id)?.category ?? .fun) == category
+        }
+    }
+
     @ViewBuilder
     private var detail: some View {
-        switch model.sidebarSelection {
+        switch SidebarItem.resolved(model.sidebarSelection, installedIDs: model.hub.installedRows.map(\.id)) {
+        case .features:
+            FeaturesView(model: model)
         case .module(let id):
-            if let entry = model.entries.first(where: { $0.id == id && $0.isEnabled }) {
-                if let settings = model.settingsView(for: id) {
-                    settings.navigationTitle(entry.name)
-                } else {
-                    ContentUnavailableView(
-                        entry.name,
-                        systemImage: entry.symbol,
-                        description: Text("This module has no full view yet.")
-                    )
-                }
-            } else {
-                ContentUnavailableView(
-                    "Module unavailable",
-                    systemImage: "questionmark.circle",
-                    description: Text("It was disabled. Pick another item in the sidebar.")
-                )
-            }
+            ModuleDetailView(model: model, moduleID: id)
         case .settings:
             SettingsView(model: model)
-        case nil:
-            ContentUnavailableView(
-                "No modules enabled",
-                systemImage: "sparkles",
-                description: Text("Turn a module on in Settings.")
-            )
         }
     }
 }
 
-/// Lists every registered module with its enable switch.
+/// Global settings: startup and quit. Hyper Key's settings live on its feature page.
 struct SettingsView: View {
     let model: LauncherModel
 
     var body: some View {
         Form {
-            Section("Modules") {
-                if model.entries.isEmpty {
-                    Text("No modules installed").foregroundStyle(.secondary)
-                }
-                ForEach(model.entries) { entry in
-                    Toggle(isOn: model.isEnabledBinding(for: entry.id)) {
-                        Label(entry.name, systemImage: entry.symbol)
-                    }
-                }
-            }
             Section("Startup") {
                 Toggle(isOn: Binding(
                     get: { model.launchAtLogin.isEnabled },
