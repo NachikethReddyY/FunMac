@@ -9,11 +9,11 @@ struct PokeControlsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             controlRow(
-                "Poke", shortcut: "⌃⌥P",
+                "Poke", shortcut: poke.shortcutLabel(actionID: PokeModule.toggleActionID),
                 isOn: Binding(get: { poke.isPokeRunning }, set: { poke.setPokeRunning($0) })
             )
             controlRow(
-                "Presentation Mode", shortcut: "⌃⌥T",
+                "Presentation Mode", shortcut: poke.shortcutLabel(actionID: PokeModule.presentationActionID),
                 isOn: Binding(get: { poke.isPresentationActive }, set: { poke.setPresentation($0) })
             )
             controlRow(

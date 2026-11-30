@@ -29,6 +29,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
+        // The sidebar runs to the top edge, under a transparent title bar.
+        // The traffic lights sit over it; the title itself is hidden.
+        window.styleMask.insert(.fullSizeContentView)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.title = "FunMac"
         window.minSize = NSSize(width: 640, height: 420)
         window.isReleasedWhenClosed = false

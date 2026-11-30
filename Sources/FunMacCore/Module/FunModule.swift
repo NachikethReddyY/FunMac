@@ -16,13 +16,23 @@ public struct FunAction {
     public let title: String
     public let symbol: String
     public let defaultShortcut: KeyCombo?
+    /// When true, the action can run even if the module is not enabled.
+    public let runsWhenDisabled: Bool
     public let run: @MainActor (ActionContext) -> Void
 
-    public init(id: String, title: String, symbol: String, defaultShortcut: KeyCombo? = nil, run: @escaping @MainActor (ActionContext) -> Void) {
+    public init(
+        id: String,
+        title: String,
+        symbol: String,
+        defaultShortcut: KeyCombo? = nil,
+        runsWhenDisabled: Bool = false,
+        run: @escaping @MainActor (ActionContext) -> Void
+    ) {
         self.id = id
         self.title = title
         self.symbol = symbol
         self.defaultShortcut = defaultShortcut
+        self.runsWhenDisabled = runsWhenDisabled
         self.run = run
     }
 }
@@ -36,9 +46,52 @@ public struct FunAction {
     func hide(id: String)
 }
 
+/// What the hub holds for one action: the shortcut it should have, and whether
+/// that hotkey is registered right now.
+public struct ActionShortcut: Equatable {
+    /// Override if set, otherwise the default; `nil` = unbound.
+    public let combo: KeyCombo?
+    /// True when the hub holds a live registration for `combo`.
+    public let isBound: Bool
+
+    public init(combo: KeyCombo?, isBound: Bool) {
+        self.combo = combo
+        self.isBound = isBound
+    }
+}
+
+/// Lets a module ask the hub about its own actions' shortcuts. The hub installs
+/// `resolve` when it is built; until then every query returns `nil`.
+@MainActor
+public final class ShortcutQuery {
+    public var resolve: @MainActor (_ moduleID: String, _ actionID: String) -> ActionShortcut? = { _, _ in nil }
+
+    public init() {}
+
+    public func shortcut(moduleID: String, actionID: String) -> ActionShortcut? {
+        resolve(moduleID, actionID)
+    }
+}
+
 @MainActor public protocol ActionContext {
     var hotkeys: HotkeyServing { get }
     var overlays: OverlayServing { get }
+    var shortcuts: ShortcutQuery { get }
+}
+
+/// Groups features in the Library and Features pages. Order is display order.
+public enum ModuleCategory: String, CaseIterable, Codable, Sendable {
+    case keyboard
+    case pointer
+    case fun
+
+    public var title: String {
+        switch self {
+        case .keyboard: "Keyboard"
+        case .pointer: "Pointer"
+        case .fun: "Fun"
+        }
+    }
 }
 
 @MainActor
@@ -46,6 +99,8 @@ public protocol FunModule: AnyObject {
     var id: String { get }
     var name: String { get }
     var symbol: String { get }
+    var summary: String { get }
+    var category: ModuleCategory { get }
     var actions: [FunAction] { get }
     var settingsView: AnyView? { get }
     var enabledByDefault: Bool { get }
@@ -54,6 +109,8 @@ public protocol FunModule: AnyObject {
 }
 
 public extension FunModule {
+    var summary: String { "" }
+    var category: ModuleCategory { .fun }
     var settingsView: AnyView? { nil }
     var enabledByDefault: Bool { false }
 }
@@ -62,9 +119,15 @@ public extension FunModule {
 public struct AppActionContext: ActionContext {
     public let hotkeys: HotkeyServing
     public let overlays: OverlayServing
+    public let shortcuts: ShortcutQuery
 
-    public init(hotkeys: HotkeyServing = HotkeyService(), overlays: OverlayServing = OverlayService()) {
+    public init(
+        hotkeys: HotkeyServing = HotkeyService(),
+        overlays: OverlayServing = OverlayService(),
+        shortcuts: ShortcutQuery = ShortcutQuery()
+    ) {
         self.hotkeys = hotkeys
         self.overlays = overlays
+        self.shortcuts = shortcuts
     }
 }
