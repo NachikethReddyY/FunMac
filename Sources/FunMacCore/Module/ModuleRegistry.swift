@@ -17,6 +17,7 @@ public final class ModuleRegistry {
         self.context = context
         self.installedKeyWasAbsentAtInit = defaults.stringArray(forKey: installedKey) == nil
         migrateInstalledIfNeeded()
+        installNewCatalogEntries()
     }
 
     public var all: [any FunModule] {
@@ -130,6 +131,27 @@ public final class ModuleRegistry {
     /// One-time migration for existing users: when `funmac.installedModules`
     /// is absent, install every currently enabled module plus every catalog
     /// module with `enabledByDefault`.
+    /// Catalog IDs that existed before `knownCatalogKey` was introduced.
+    private static let originalCatalogIDs = ["poke", "hyper"]
+    private let knownCatalogKey = "funmac.knownCatalogIDs"
+
+    /// Installs and enables catalog features added in an update. Existing
+    /// installs never received them, because the first-install migration ran
+    /// long before. Features already known, including ones the user removed,
+    /// are left alone.
+    private func installNewCatalogEntries() {
+        let known = defaults.stringArray(forKey: knownCatalogKey) ?? Self.originalCatalogIDs
+        for entry in ModuleCatalog.all where !known.contains(entry.id) && entry.enabledByDefault {
+            install(entry.id)
+            var enabled = enabledIDs
+            if !enabled.contains(entry.id) {
+                enabled.append(entry.id)
+                defaults.set(enabled, forKey: enabledKey)
+            }
+        }
+        defaults.set(ModuleCatalog.all.map(\.id), forKey: knownCatalogKey)
+    }
+
     private func migrateInstalledIfNeeded() {
         guard defaults.stringArray(forKey: installedKey) == nil else { return }
         var installed = enabledIDs

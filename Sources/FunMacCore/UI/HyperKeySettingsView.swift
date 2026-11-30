@@ -46,11 +46,23 @@ struct HyperKeySettingsView: View {
                     Text(hint).font(.caption).foregroundStyle(.secondary)
                     Button("Open Accessibility Settings") { model.openAccessibilitySettings() }
                 }
+                if let hint = model.inputMonitoringHint {
+                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                    Button("Open Input Monitoring Settings") { model.openInputMonitoringSettings() }
+                }
                 if let error = model.errorMessage {
                     Text(error).font(.caption).foregroundStyle(.red)
                 }
             } header: {
-                Text("Hyper Key")
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(model.status.color)
+                        .frame(width: 8, height: 8)
+                    Text("Hyper Key")
+                    Text(model.status.title)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             } footer: {
                 Text("Holding the key adds ⌃⌥⌘ to other keys, and ⇧ too when “Also hold Shift” is on. Feature shortcuts can use it. “Tap alone” sends its key when you press and release the Hyper key with no other key.")
             }
@@ -64,5 +76,17 @@ struct HyperKeySettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+
+extension HyperKeyStatus {
+    /// Green when running, orange when a permission is missing, gray when off.
+    var color: Color {
+        switch self {
+        case .off: .gray
+        case .needsPermission: .orange
+        case .active: .green
+        }
     }
 }

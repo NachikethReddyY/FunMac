@@ -20,7 +20,19 @@ public final class HyperKeyModel {
     public var isFeatureEnabled: Bool { service.isAllowed }
     public var isActive: Bool { service.isActive }
     public var needsAccessibility: Bool { service.needsAccessibility }
+    public var needsInputMonitoring: Bool { service.needsInputMonitoring }
     public var errorMessage: String? { service.errorMessage }
+
+    /// The dot's state: off, needs a permission, or active.
+    public var status: HyperKeyStatus {
+        HyperKeyStatus.from(
+            keyChosen: selectedKey != nil,
+            featureEnabled: isFeatureEnabled,
+            isActive: isActive,
+            needsAccessibility: needsAccessibility,
+            needsInputMonitoring: needsInputMonitoring
+        )
+    }
 
     /// The caveat for the chosen key, such as Caps Lock stopping to toggle caps.
     public var caveat: String? { selectedKey?.caveat }
@@ -36,6 +48,18 @@ public final class HyperKeyModel {
     public func setTapAction(_ action: HyperKeyTapAction) { service.setTapAction(action) }
     public func restoreOriginalKeys() { service.restoreOriginalKeys() }
     public func refresh() { service.refreshPermission() }
+
+    /// Hint shown when Input Monitoring is missing.
+    public var inputMonitoringHint: String? {
+        needsInputMonitoring ? "Allow FunMac under Input Monitoring so Hyper Key can see the key. Keys stay normal until then." : nil
+    }
+
+    public func openInputMonitoringSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") else {
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
 
     public func openAccessibilitySettings() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else {

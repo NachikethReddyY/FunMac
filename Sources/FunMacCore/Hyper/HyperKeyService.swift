@@ -29,6 +29,10 @@ public final class HyperKeyService {
     public private(set) var isAllowed: Bool
     /// Hyper is chosen but Accessibility is not granted, so nothing is applied.
     public private(set) var needsAccessibility = false
+    /// Hyper is chosen but Input Monitoring is not granted. Without it macOS
+    /// delivers no keyboard events to the tap, so the remapped key would do
+    /// nothing at all. Nothing is applied until it is granted.
+    public private(set) var needsInputMonitoring = false
     /// The last failure, shown in Settings. `nil` when the last action succeeded.
     public private(set) var errorMessage: String?
 
@@ -36,6 +40,8 @@ public final class HyperKeyService {
     @ObservationIgnored private let hidutil: HidutilRunning
     @ObservationIgnored private let tapper: KeyEventTapping
     @ObservationIgnored private let trusted: () -> Bool
+    @ObservationIgnored private let listenAccess: () -> Bool
+    @ObservationIgnored private let requestListenAccess: () -> Void
     @ObservationIgnored private let claim: @MainActor (KeyCombo, String) throws -> HotkeyToken
     @ObservationIgnored private let release: @MainActor (HotkeyToken) -> Void
     @ObservationIgnored private let triggerIsDown: () -> Bool
@@ -67,6 +73,8 @@ public final class HyperKeyService {
         hidutil: HidutilRunning = ProcessHidutilRunner(),
         tapper: KeyEventTapping = CGKeyEventTapper(),
         trusted: @escaping () -> Bool = { AXIsProcessTrusted() },
+        listenAccess: @escaping () -> Bool = { CGPreflightListenEventAccess() },
+        requestListenAccess: @escaping () -> Void = { _ = CGRequestListenEventAccess() },
         claim: @escaping @MainActor (KeyCombo, String) throws -> HotkeyToken,
         release: @escaping @MainActor (HotkeyToken) -> Void,
         triggerIsDown: @escaping () -> Bool = {
@@ -80,6 +88,8 @@ public final class HyperKeyService {
         self.hidutil = hidutil
         self.tapper = tapper
         self.trusted = trusted
+        self.listenAccess = listenAccess
+        self.requestListenAccess = requestListenAccess
         self.claim = claim
         self.release = release
         self.triggerIsDown = triggerIsDown
@@ -150,6 +160,7 @@ public final class HyperKeyService {
             stopTap()
             isActive = false
             needsAccessibility = false
+            needsInputMonitoring = false
             restoreMapping()
         }
     }
@@ -167,7 +178,7 @@ public final class HyperKeyService {
     /// Called when the app becomes active. Applies Hyper once Accessibility is granted.
     public func refreshPermission() {
         guard settings.key != nil else { return }
-        if isActive, trusted() { return }
+        if isActive, trusted(), listenAccess() { return }
         apply()
     }
 
@@ -216,6 +227,18 @@ public final class HyperKeyService {
         }
         needsAccessibility = false
 
+        guard listenAccess() else {
+            // Without Input Monitoring the tap never sees the trigger, so the
+            // remap would leave the key dead. Keep the keys normal and ask.
+            needsInputMonitoring = true
+            isActive = false
+            stopTap()
+            restoreMapping()
+            requestListenAccess()
+            return
+        }
+        needsInputMonitoring = false
+
         if settings.originalMapping == nil {
             guard let current = readMapping() else { return }
             // Store the original before the first write, so a crash can restore it.
@@ -239,6 +262,7 @@ public final class HyperKeyService {
         stopTap()
         isActive = false
         needsAccessibility = false
+        needsInputMonitoring = false
         errorMessage = nil
         restoreMapping()
     }

@@ -8,10 +8,18 @@ public struct ModuleEnvironment {
     public var cursorHider: CursorHiding?
     /// The one Hyper Key service, shared by the Hyper Key module.
     public var hyperKey: HyperKeyService?
+    /// The clipboard history store. When nil, the clipboard module opens the
+    /// default store in Application Support on start.
+    public var clipboard: ClipboardStore?
 
-    public init(cursorHider: CursorHiding? = nil, hyperKey: HyperKeyService? = nil) {
+    public init(
+        cursorHider: CursorHiding? = nil,
+        hyperKey: HyperKeyService? = nil,
+        clipboard: ClipboardStore? = nil
+    ) {
         self.cursorHider = cursorHider
         self.hyperKey = hyperKey
+        self.clipboard = clipboard
     }
 }
 
@@ -51,8 +59,12 @@ public struct ModuleCatalogEntry {
     }
 
     /// Builds a fresh module instance. Pass only the services the module uses.
-    public func makeModule(cursorHider: CursorHiding? = nil, hyperKey: HyperKeyService? = nil) -> any FunModule {
-        factory(ModuleEnvironment(cursorHider: cursorHider, hyperKey: hyperKey))
+    public func makeModule(
+        cursorHider: CursorHiding? = nil,
+        hyperKey: HyperKeyService? = nil,
+        clipboard: ClipboardStore? = nil
+    ) -> any FunModule {
+        factory(ModuleEnvironment(cursorHider: cursorHider, hyperKey: hyperKey, clipboard: clipboard))
     }
 }
 
@@ -61,6 +73,7 @@ public struct ModuleCatalogEntry {
 public enum ModuleCatalog {
     public static let pokeID = "poke"
     public static let hyperID = "hyper"
+    public static let clipboardID = "clipboard"
 
     public static let poke = ModuleCatalogEntry(
         id: pokeID,
@@ -97,8 +110,34 @@ public enum ModuleCatalog {
         }
     )
 
+    public static let clipboard = ModuleCatalogEntry(
+        id: clipboardID,
+        name: "Clipboard History",
+        symbol: "doc.on.clipboard",
+        summary: "Remembers copied text, rich text, images and files. Search and paste them back.",
+        category: .fun,
+        enabledByDefault: true,
+        factory: { environment in
+            ClipboardModule(store: environment.clipboard)
+        }
+    )
+
+    public static let screenshotID = "screenshot"
+
+    public static let screenshot = ModuleCatalogEntry(
+        id: screenshotID,
+        name: "Screenshots",
+        symbol: "camera.viewfinder",
+        summary: "Capture regions, windows, full screens or scrolling areas, with crosshair guides, annotation, text recognition and color picking.",
+        category: .fun,
+        enabledByDefault: true,
+        factory: { environment in
+            ScreenshotModule(history: environment.clipboard)
+        }
+    )
+
     /// Every available feature. IDs are unique.
-    public static var all: [ModuleCatalogEntry] { [poke, hyper] }
+    public static var all: [ModuleCatalogEntry] { [poke, hyper, clipboard, screenshot] }
 
     /// The catalog entry with `id`, if any.
     public static func entry(id: String) -> ModuleCatalogEntry? {

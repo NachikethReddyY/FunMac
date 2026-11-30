@@ -49,9 +49,9 @@ struct ModuleCatalogTests {
 
     @Test func testGroupedEmptyQueryReturnsEverythingInCategoryOrder() {
         let groups = ModuleCatalog.grouped(matching: "")
-        #expect(groups.map(\.0) == [.keyboard, .pointer])
-        #expect(groups.flatMap { $0.1.map(\.id) } == ["hyper", "poke"])
-        #expect(ModuleCatalog.grouped(matching: "   ").count == 2)
+        #expect(groups.map(\.0) == [.keyboard, .pointer, .fun])
+        #expect(groups.flatMap { $0.1.map(\.id) } == ["hyper", "poke", "clipboard", "screenshot"])
+        #expect(ModuleCatalog.grouped(matching: "   ").count == 3)
     }
 
     @Test func testGroupedMatchesNameCaseInsensitivelyAndTrimmed() {
@@ -78,8 +78,8 @@ struct ModuleCatalogTests {
     }
 
     @Test func testGroupedSkipsEmptyCategories() {
-        // No catalog entry is `.fun` today, so that group never appears.
-        let groups = ModuleCatalog.grouped(matching: "")
+        // "poke" matches only the Pointer entry, so the Fun group must not appear.
+        let groups = ModuleCatalog.grouped(matching: "poke")
         #expect(!groups.contains { $0.0 == .fun })
     }
 

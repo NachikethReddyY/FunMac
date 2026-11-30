@@ -53,6 +53,10 @@ private final class FakeKeyTapper: KeyEventTapping {
     }
 }
 
+private final class Counter {
+    var count = 0
+}
+
 private final class Flag {
     var value: Bool
     init(_ value: Bool) { self.value = value }
@@ -82,6 +86,8 @@ private struct Harness {
     let tapper = FakeKeyTapper()
     let registry = HotkeyRegistry()
     let trusted = Flag(true)
+    let listen = Flag(true)
+    let listenRequests = Counter()
     let triggerDown = Flag(false)
     let clock = Clock()
     let poster = FakeKeyPoster()
@@ -99,6 +105,8 @@ private struct Harness {
             hidutil: hidutil,
             tapper: tapper,
             trusted: { [trusted] in trusted.value },
+            listenAccess: { [listen] in listen.value },
+            requestListenAccess: { [listenRequests] in listenRequests.count += 1 },
             claim: { combo, owner in try registry.claim(combo, owner: owner) },
             release: { token in registry.release(token) },
             triggerIsDown: { [triggerDown] in triggerDown.value },
@@ -574,4 +582,30 @@ private final class NoopOverlays: OverlayServing {
 
     #expect(h.service.isActive)
     #expect(h.hidutil.lastSet?.contains(f19Entry) == true)
+}
+
+@Test @MainActor func withoutInputMonitoringNothingIsAppliedAndAccessIsRequested() {
+    let h = Harness()
+    h.listen.value = false
+    h.service.setKey(.capsLock)
+
+    #expect(h.hidutil.setArguments.isEmpty, "keys stay normal, so Caps Lock still works")
+    #expect(h.tapper.startCount == 0)
+    #expect(h.service.needsInputMonitoring)
+    #expect(!h.service.isActive)
+    #expect(h.listenRequests.count == 1)
+    #expect(h.service.settings.key == .capsLock, "the choice is kept")
+
+    h.listen.value = true
+    h.service.refreshPermission()
+    #expect(h.service.isActive)
+    #expect(!h.service.needsInputMonitoring)
+}
+
+@Test @MainActor func grantedInputMonitoringAppliesHyperAsBefore() {
+    let h = Harness()
+    h.service.setKey(.capsLock)
+    #expect(h.service.isActive)
+    #expect(!h.service.needsInputMonitoring)
+    #expect(h.listenRequests.count == 0, "no prompt when access is already granted")
 }
