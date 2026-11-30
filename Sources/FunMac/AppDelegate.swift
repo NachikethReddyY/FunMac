@@ -9,7 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotkeys: HotkeyService
     private let registry: ModuleRegistry
     private let hyperKeys: HyperKeyService
+    /// The one clipboard history, shared by the clipboard and screenshot modules.
+    private var clipboardStore: ClipboardStore?
     private var statusItemController: StatusItemController?
+    private var statusTimer: Timer?
     private var panelController: PanelController?
     private var mainWindowController: MainWindowController?
 
@@ -31,14 +34,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
+        // Lets FunMac appear in the Privacy & Security lists so it can be switched on.
+        PermissionRequests.requestMissing()
+
         // Undo a Hyper remap left behind by a crash. Runs before any module starts,
         // so a module that starts below applies Hyper on top of the restored keys.
         hyperKeys.recoverMappingAtLaunch()
 
         // Register every catalog feature so the Library can install any of them.
         // Registering does not start a module; only installed and enabled ones run.
+        clipboardStore = try? ClipboardModule.openDefaultStore()
         let modules = ModuleCatalog.all.map {
-            $0.makeModule(cursorHider: cursorHider, hyperKey: hyperKeys)
+            $0.makeModule(cursorHider: cursorHider, hyperKey: hyperKeys, clipboard: clipboardStore)
         }
         for module in modules {
             registry.register(module)
@@ -78,6 +85,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusItemController = StatusItemController { [weak panel] button in
             panel?.toggle(relativeTo: button)
+        }
+        updateHyperIndicator()
+        statusTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateHyperIndicator() }
+        }
+    }
+
+    /// Shows the Hyper Key state as a dot on the menu bar icon.
+    private func updateHyperIndicator() {
+        let status = HyperKeyStatus.from(
+            keyChosen: hyperKeys.settings.key != nil,
+            featureEnabled: hyperKeys.isAllowed,
+            isActive: hyperKeys.isActive,
+            needsAccessibility: hyperKeys.needsAccessibility,
+            needsInputMonitoring: hyperKeys.needsInputMonitoring
+        )
+        switch status {
+        case .off: statusItemController?.setIndicator(nil)
+        case .needsPermission: statusItemController?.setIndicator(.systemOrange)
+        case .active: statusItemController?.setIndicator(.systemGreen)
         }
     }
 

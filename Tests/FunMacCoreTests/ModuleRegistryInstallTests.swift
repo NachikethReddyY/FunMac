@@ -152,7 +152,10 @@ struct ModuleRegistryInstallTests {
 
         let registry = makeRegistry(defaults: defaults)
 
-        #expect(registry.installedIDs == ["only"])
+        // The saved entry is kept. Upgrading may add features introduced since
+        // the last run, and nothing else.
+        #expect(registry.installedIDs.contains("only"))
+        #expect(Set(registry.installedIDs).isSubset(of: ["only", "clipboard", "screenshot"]))
         #expect(!registry.isInstalled("foo"))
         #expect(!registry.isInstalled(ModuleCatalog.pokeID))
     }
