@@ -4,9 +4,8 @@ import SwiftUI
 
 @MainActor
 final class EmojiPanelController: NSObject, NSWindowDelegate {
-    static let frameName = "UltraMacEmoji"
-    static let defaultSize = NSSize(width: 640, height: 460)
-    static let minimumSize = NSSize(width: 480, height: 360)
+    static let size = NSSize(width: 640, height: 440)
+    private static let cornerRadius: CGFloat = 20
 
     private var panel: KeyablePanel?
     private var keyMonitor: Any?
@@ -18,11 +17,30 @@ final class EmojiPanelController: NSObject, NSWindowDelegate {
         frequency: EmojiFrequencyStore,
         suggester: (any EmojiSuggesting)?,
         suggestionsEnabled: @escaping () -> Bool,
-        inserter: any TextInserting
+        inserter: any TextInserting,
+        makeGIFProvider: @escaping () -> (any GIFProviding)?,
+        gifPaster: any GIFPasting,
+        mode: PickerMode = .emoji
     ) {
         close()
+        // The panel never activates Ultra Mac, so this app keeps the focus it
+        // had and is where Return pastes.
+        let front = NSWorkspace.shared.frontmostApplication
+        let target = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+            ? nil : front?.localizedName
         let panel = self.panel ?? makePanel()
         self.panel = panel
+        let gifs = GIFPanelModel(
+            makeProvider: { [weak panel] in
+                // A Keychain prompt takes the keyboard; take it back before the
+                // panel decides it was dismissed.
+                defer { panel?.makeKey() }
+                return makeGIFProvider()
+            },
+            loader: GIFMediaLoader(allows: { KlipyGIFProvider.isMediaURL($0) }),
+            paster: gifPaster,
+            close: { [weak self] in self?.close() }
+        )
         let model = EmojiPanelModel(
             engine: engine,
             frequency: frequency,
@@ -33,14 +51,17 @@ final class EmojiPanelController: NSObject, NSWindowDelegate {
                 inserter.copy(string)
                 self?.close()
             },
-            close: { [weak self] in self?.close() }
+            close: { [weak self] in self?.close() },
+            gifs: gifs
         )
+        model.pasteTarget = target
         self.model = model
 
         let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: panel.frame.size))
         background.material = .popover
         background.blendingMode = .behindWindow
         background.state = .active
+        background.maskImage = Self.roundedMask(radius: Self.cornerRadius)
         let hosting = NSHostingView(rootView: EmojiPanelView(model: model))
         hosting.sizingOptions = []
         hosting.frame = background.bounds
@@ -49,16 +70,33 @@ final class EmojiPanelController: NSObject, NSWindowDelegate {
         panel.contentView = background
         hostingView = hosting
         model.showActions = { [weak hosting, weak model] in
-            guard let hosting, let model, let selected = model.selected else { return }
-            let menu = emojiActionsMenu(for: selected, model: model)
-            menu.popUp(positioning: nil, at: NSPoint(x: max(0, hosting.bounds.maxX - 240),
-                                            y: hosting.isFlipped ? hosting.bounds.maxY - 36 : 36), in: hosting)
+            guard let hosting, let model else { return }
+            let menu: NSMenu
+            switch model.mode {
+            case .emoji:
+                guard let selected = model.selected else { return }
+                menu = emojiActionsMenu(for: selected, model: model)
+            case .gifs:
+                guard let gifs = model.gifs, let selected = gifs.selected else { return }
+                menu = gifActionsMenu(for: selected, model: gifs)
+            }
+            menu.popUp(positioning: nil, at: NSPoint(x: max(0, hosting.bounds.maxX - 260),
+                                            y: hosting.isFlipped ? hosting.bounds.maxY - 56 : 56), in: hosting)
         }
 
-        panel.centreOnPointerScreen(minimumSize: Self.minimumSize)
+        model.restoreCursor = { [weak hosting] in
+            // After the click that asked for it has finished with the focus.
+            Task { @MainActor in
+                hosting.flatMap { Self.searchField(in: $0) }?.takeCursor(selectingAll: false)
+            }
+        }
+
+        panel.setContentSize(Self.size)
+        panel.centreOnPointerScreen(minimumSize: Self.size)
         installKeyMonitor(for: panel, model: model)
         panel.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        // Set once the panel is up: GIF mode may ask for the Keychain.
+        model.mode = mode
         model.focusSearch()
     }
 
@@ -73,24 +111,53 @@ final class EmojiPanelController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) { close() }
 
-    private func makePanel() -> KeyablePanel {
+    /// Clicking or switching elsewhere dismisses the picker, which also stops
+    /// a GIF from being pasted where the person went.
+    func windowDidResignKey(_ notification: Notification) {
+        Task { @MainActor [weak self] in
+            guard let self, let panel, panel.isVisible, !panel.isKeyWindow else { return }
+            close()
+        }
+    }
+
+    /// A free-standing overlay: over any app, on every Space, including
+    /// full-screen ones, without bringing Ultra Mac's windows forward.
+    static func makeOverlayPanel() -> KeyablePanel {
         let panel = KeyablePanel(
-            contentRect: NSRect(origin: .zero, size: Self.defaultSize),
-            styleMask: [.titled, .fullSizeContentView, .closable, .resizable],
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         panel.title = "Emoji & Symbols"
-        panel.titlebarAppearsTransparent = true
-        panel.titleVisibility = .hidden
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
         panel.isMovableByWindowBackground = true
         panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = true
-        panel.minSize = Self.minimumSize
-        panel.delegate = self
-        panel.setFrameAutosaveName(Self.frameName)
+        // Ultra Mac is usually not the active app while this is open.
+        panel.hidesOnDeactivate = false
         return panel
+    }
+
+    private func makePanel() -> KeyablePanel {
+        let panel = Self.makeOverlayPanel()
+        panel.delegate = self
+        return panel
+    }
+
+    private static func roundedMask(radius: CGFloat) -> NSImage {
+        let edge = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 
     private func paste(_ record: EmojiRecord, with inserter: any TextInserting) {

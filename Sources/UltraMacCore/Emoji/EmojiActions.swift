@@ -77,7 +77,7 @@ struct EmojiContextMenu: View {
     }
 }
 
-private extension NSEvent.ModifierFlags {
+extension NSEvent.ModifierFlags {
     var swiftUIFlags: SwiftUI.EventModifiers {
         var result: SwiftUI.EventModifiers = []
         if contains(.command) { result.insert(.command) }

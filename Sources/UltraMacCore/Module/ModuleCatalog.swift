@@ -127,7 +127,7 @@ public enum ModuleCatalog {
         id: emojiID,
         name: "Emoji & Symbols",
         symbol: "face.smiling",
-        summary: "Search emoji and symbols by name and paste them into any app. Apple Intelligence suggests one when nothing matches.",
+        summary: "Search emoji and symbols by name and paste them into any app. Apple Intelligence suggests one when nothing matches. GIFs come from KLIPY with your own free key.",
         category: .keyboard,
         enabledByDefault: false,
         factory: { _ in EmojiModule() }

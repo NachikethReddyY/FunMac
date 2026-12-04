@@ -85,7 +85,9 @@ In priority order:
   checked on screen.
 
 ### GIF search
-- [ ] GIF search in the same picker as emoji search.
+- [x] GIF search in the same picker as emoji search.
+- Today: ⌘2 in the emoji picker searches KLIPY with your own free key
+  (`Emoji/GIF/`). Not yet checked on screen or with a real key.
 
 ### Spelling and grammar checker (Grammarly across the Mac)
 - [ ] Check spelling and grammar as I type or on selected text, in any app.
