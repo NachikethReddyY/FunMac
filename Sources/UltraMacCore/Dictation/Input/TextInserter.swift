@@ -133,7 +133,8 @@ public final class SystemTextInserter: TextInserting {
             pid: app.processIdentifier, bundleID: app.bundleIdentifier, appName: app.localizedName,
             isSecure: IsSecureEventInputEnabled()
         )
-        guard AXIsProcessTrusted() else { return snapshot }
+        // With secure keyboard entry on, nothing in the app is read.
+        guard !snapshot.isSecure, AXIsProcessTrusted() else { return snapshot }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.15)
         // Electron apps build their Accessibility tree only when asked.
@@ -263,19 +264,33 @@ public final class SystemTextInserter: TextInserting {
         guard let start = focus(), !start.isSecure else { return nil }
         if let selected = start.selectedText { return selected }
         guard AXIsProcessTrusted() else { return nil }
-        let pasteboard = NSPasteboard.general
-        let saved = Self.snapshot(pasteboard)
+        return await Self.copySelection(
+            from: .general,
+            press: { Self.press(Self.cKey) },
+            stillInFront: { self.focus()?.pid == start.pid }
+        )
+    }
+
+    /// Asks the app to copy, reads what it copied and puts the clipboard back.
+    static func copySelection(
+        from pasteboard: NSPasteboard, press: () -> Void, stillInFront: () -> Bool
+    ) async -> String? {
+        let saved = snapshot(pasteboard)
         let before = pasteboard.changeCount
-        Self.press(Self.cKey)
-        for _ in 0..<20 where pasteboard.changeCount == before {
-            try? await Task.sleep(for: .milliseconds(25))
-        }
+        press()
+        // Once the copy is asked for, the clipboard has to be put back, so this
+        // wait ignores cancellation: a cancelled sleep would return at once.
+        await Task { @MainActor in
+            for _ in 0..<20 where pasteboard.changeCount == before {
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+        }.value
         // Several writes, or another app now in front, mean the clipboard is not
         // ours to read or to overwrite.
         let after = pasteboard.changeCount
-        guard after != before, after <= before + 2, focus()?.pid == start.pid else { return nil }
+        guard after != before, after <= before + 2, stillInFront() else { return nil }
         let copied = pasteboard.string(forType: .string)
-        Self.restore(saved, to: pasteboard)
+        restore(saved, to: pasteboard)
         return copied.flatMap { $0.isEmpty ? nil : $0 }
     }
 

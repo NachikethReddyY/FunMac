@@ -90,9 +90,12 @@ In priority order:
   (`Emoji/GIF/`). Not yet checked on screen or with a real key.
 
 ### Spelling and grammar checker (Grammarly across the Mac)
-- [ ] Check spelling and grammar as I type or on selected text, in any app.
-- [ ] Like Grammarly, system-wide: underline mistakes, suggest fixes, apply
+- [x] Check spelling and grammar as I type or on selected text, in any app.
+- [x] Like Grammarly, system-wide: underline mistakes, suggest fixes, apply
   with one click, and offer rewrites for clarity and tone.
+- Today: `Sources/UltraMacCore/Writing/`. Not yet checked on screen.
+- [ ] Underlines in Electron apps without Accessibility, Google Docs and
+  terminals (needs an OCR fallback).
 
 ## Files and automation
 

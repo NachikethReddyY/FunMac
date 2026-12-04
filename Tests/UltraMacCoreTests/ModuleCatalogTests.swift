@@ -40,6 +40,18 @@ struct ModuleCatalogTests {
         #expect(!entry.enabledByDefault)
     }
 
+    @Test func testWritingEntryBuildsWritingModule() throws {
+        let entry = try #require(ModuleCatalog.entry(id: "writing"))
+        let module = try #require(entry.makeModule() as? WritingModule)
+        #expect(module.id == "writing")
+        #expect(module.name == "Spelling & Grammar")
+        #expect(module.symbol == "textformat.abc.dottedunderline")
+        #expect(module.summary == WritingModule.summaryText)
+        #expect(entry.summary == WritingModule.summaryText)
+        #expect(entry.category == .keyboard)
+        #expect(!entry.enabledByDefault)
+    }
+
     @Test func testEntryCategoryMatchesModuleCategory() {
         for entry in ModuleCatalog.all {
             #expect(entry.makeModule().category == entry.category, "\(entry.id)")
@@ -50,7 +62,7 @@ struct ModuleCatalogTests {
     @Test func testGroupedEmptyQueryReturnsEverythingInCategoryOrder() {
         let groups = ModuleCatalog.grouped(matching: "")
         #expect(groups.map(\.0) == [.voice, .keyboard, .pointer, .fun, .files])
-        #expect(groups.flatMap { $0.1.map(\.id) } == ["dictation", "hyper", "emoji", "poke", "clipboard", "screenshot", "wallpaper", "lid-fold", "optimiser"])
+        #expect(groups.flatMap { $0.1.map(\.id) } == ["dictation", "hyper", "emoji", "writing", "poke", "clipboard", "screenshot", "wallpaper", "lid-fold", "optimiser"])
         #expect(ModuleCatalog.grouped(matching: "   ").count == 5)
     }
 
