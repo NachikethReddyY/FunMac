@@ -52,7 +52,7 @@ final class ClipboardPopupController: NSObject, NSWindowDelegate {
         background.addSubview(hosting)
         panel.contentView = background
 
-        centre(panel)
+        panel.centreOnPointerScreen(minimumSize: Self.minimumSize)
         installKeyMonitor(for: panel, model: model)
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -97,24 +97,6 @@ final class ClipboardPopupController: NSObject, NSWindowDelegate {
         return panel
     }
 
-    private func centre(_ panel: NSPanel) {
-        let mouse = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else {
-            panel.center()
-            return
-        }
-        let visible = screen.visibleFrame
-        let size = NSSize(
-            width: min(max(panel.frame.width, Self.minimumSize.width), visible.width),
-            height: min(max(panel.frame.height, Self.minimumSize.height), visible.height)
-        )
-        panel.setFrame(
-            NSRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2,
-                   width: size.width, height: size.height),
-            display: false
-        )
-    }
-
     /// Sees keys before the search field and the menus do.
     private func installKeyMonitor(for panel: NSPanel, model: ClipboardPanelModel) {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak panel] event in
@@ -153,8 +135,8 @@ final class ClipboardPopupController: NSObject, NSWindowDelegate {
         return true
     }
 
-    private static func searchField(in view: NSView) -> ClipboardSearchField.Field? {
-        if let field = view as? ClipboardSearchField.Field { return field }
+    private static func searchField(in view: NSView) -> PanelSearchField.Field? {
+        if let field = view as? PanelSearchField.Field { return field }
         return view.subviews.lazy.compactMap { searchField(in: $0) }.first
     }
 }

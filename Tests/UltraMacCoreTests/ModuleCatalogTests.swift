@@ -50,7 +50,7 @@ struct ModuleCatalogTests {
     @Test func testGroupedEmptyQueryReturnsEverythingInCategoryOrder() {
         let groups = ModuleCatalog.grouped(matching: "")
         #expect(groups.map(\.0) == [.voice, .keyboard, .pointer, .fun, .files])
-        #expect(groups.flatMap { $0.1.map(\.id) } == ["dictation", "hyper", "poke", "clipboard", "screenshot", "wallpaper", "lid-fold", "optimiser"])
+        #expect(groups.flatMap { $0.1.map(\.id) } == ["dictation", "hyper", "emoji", "poke", "clipboard", "screenshot", "wallpaper", "lid-fold", "optimiser"])
         #expect(ModuleCatalog.grouped(matching: "   ").count == 5)
     }
 

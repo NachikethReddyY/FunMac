@@ -69,15 +69,20 @@ In priority order:
   (`Optimiser/Dashboard/OptimiserStats.swift`, `SavingsSummary.swift`).
 
 ### Emoji and symbol search
-- [ ] Extremely fast emoji search.
-- [ ] If nothing matches, use AI to suggest the closest emoji I can use.
-- [ ] Take inspiration from the picker in my screenshot (looks like
+- [x] Extremely fast emoji search.
+- [x] If nothing matches, use AI to suggest the closest emoji I can use.
+- [x] Take inspiration from the picker in my screenshot (looks like
   Raycast's; dictated as "Wake", confirm): search field at the top, category
   filter, Frequently Used row, large grid, Return pastes into the front app,
   ⌘K for more actions.
 - Idea: show normal matches instantly as I type, and run the on-device model
   (Foundation Models) only when they come up empty or I ask, so typing never
   waits on AI.
+- [x] Unicode symbol search (arrows, math, currency, technical).
+- [ ] Skin-tone choice.
+- Today: `Sources/UltraMacCore/Emoji/` contains the picker and Unicode data;
+  `scripts/generate-emoji-data.sh` regenerates the bundled catalog. Not yet
+  checked on screen.
 
 ### GIF search
 - [ ] GIF search in the same picker as emoji search.
