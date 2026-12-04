@@ -54,7 +54,9 @@ slang. Return pastes into the front app and keeps your clipboard. ⌘K shows mor
 actions. When nothing matches, Apple Intelligence (macOS 26 or later) suggests a
 few emoji, best first.
 
-Press **⌘2** in the picker (⌘1 goes back) to search GIFs from
+The picker floats over whichever app you are in, on any Space, and closes
+when you click elsewhere. Press **⌘2** in it (⌘1 goes back), or **⌃⌥,** from
+anywhere, to search GIFs from
 [KLIPY](https://klipy.com). Save your own free key on the **Emoji & Symbols**
 page first ([get one](https://partner.klipy.com/)); until then nothing is sent.
 Only what you type in GIF mode goes to KLIPY, and a test key allows 100

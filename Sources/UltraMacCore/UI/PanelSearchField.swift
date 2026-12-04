@@ -7,6 +7,8 @@ struct PanelSearchField: NSViewRepresentable {
     let placeholder: String
     let onChange: @MainActor (String) -> Void
     let registerFocus: @MainActor (@escaping @MainActor () -> Void) -> Void
+    /// Large text with no box or icons, for a panel whose header is the field.
+    var plain = false
 
     final class Field: NSSearchField {
         override func viewDidMoveToWindow() {
@@ -49,6 +51,15 @@ struct PanelSearchField: NSViewRepresentable {
         field.setAccessibilityLabel(placeholder)
         field.delegate = context.coordinator
         field.sendsSearchStringImmediately = true
+        if plain {
+            field.isBezeled = false
+            field.isBordered = false
+            field.drawsBackground = false
+            field.focusRingType = .none
+            field.font = .systemFont(ofSize: 19)
+            (field.cell as? NSSearchFieldCell)?.searchButtonCell = nil
+            (field.cell as? NSSearchFieldCell)?.cancelButtonCell = nil
+        }
         registerFocus { [weak field] in field?.takeCursor(selectingAll: true) }
         return field
     }

@@ -5,8 +5,7 @@ import SwiftUI
 struct GIFGridView: View {
     let model: GIFPanelModel
 
-    private static let cellSize: CGFloat = 120
-    private static let spacing: CGFloat = 6
+    private static let columnCount = 4
 
     var body: some View {
         switch model.phase {
@@ -52,27 +51,27 @@ struct GIFGridView: View {
 
     private var grid: some View {
         GeometryReader { geometry in
-            let count = max(1, Int((geometry.size.width - 24 + Self.spacing) / (Self.cellSize + Self.spacing)))
+            let count = Self.columnCount
+            let side = EmojiPanelView.side(width: geometry.size.width, columns: count)
             ScrollViewReader { scroller in
                 ScrollView {
                     LazyVGrid(
-                        columns: Array(repeating: GridItem(.fixed(Self.cellSize), spacing: Self.spacing), count: count),
-                        spacing: Self.spacing
+                        columns: Array(repeating: GridItem(.fixed(side), spacing: EmojiPanelView.spacing), count: count),
+                        spacing: EmojiPanelView.spacing
                     ) {
                         ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                            cell(item, index: index)
+                            cell(item, index: index, side: side)
                                 .id(item.id)
                                 .onAppear { model.itemAppeared(at: index) }
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, EmojiPanelView.inset)
+                    .padding(.vertical, 8)
                 }
                 .onAppear {
                     model.columns = count
                     scrollToSelection(scroller)
                 }
-                .onChange(of: count) { _, value in model.columns = value }
                 .onChange(of: model.selection.index) { _, _ in scrollToSelection(scroller) }
                 .onChange(of: model.items.first?.id) { _, id in
                     if let id { scroller.scrollTo(id, anchor: .top) }
@@ -86,15 +85,15 @@ struct GIFGridView: View {
         scroller.scrollTo(model.items[model.selection.index].id)
     }
 
-    private func cell(_ item: GIFItem, index: Int) -> some View {
+    private func cell(_ item: GIFItem, index: Int, side: CGFloat) -> some View {
         let selected = index == model.selection.index
         return GIFCell(item: item, loader: model.loader, selected: selected)
-            .frame(width: Self.cellSize, height: Self.cellSize)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay {
-                if selected { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 3) }
+                if selected { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 3) }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
             .onTapGesture { model.select(index: index) }
             .simultaneousGesture(TapGesture(count: 2).onEnded { model.perform(.paste, on: item) })
             .contextMenu { GIFContextMenu(item: item, model: model) }

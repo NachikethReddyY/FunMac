@@ -41,6 +41,8 @@ final class EmojiPanelModel {
     private(set) var selection = EmojiGridSelection(sectionCounts: [], columns: 10)
     private(set) var suggestion: Suggestion = .idle
 
+    /// The app Return pastes into, when it is not Ultra Mac.
+    @ObservationIgnored var pasteTarget: String?
     @ObservationIgnored let gifs: GIFPanelModel?
     @ObservationIgnored private var queryWhenLeft = ""
     @ObservationIgnored private let engine: EmojiSearchEngine
@@ -50,7 +52,7 @@ final class EmojiPanelModel {
     @ObservationIgnored private let modelStatus: () -> LocalModelStatus
     @ObservationIgnored private let insert: (EmojiRecord) -> Void
     @ObservationIgnored private let copy: (String) -> Void
-    @ObservationIgnored private let close: () -> Void
+    @ObservationIgnored let close: () -> Void
     @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private var suggestionTask: Task<Void, Never>?
     @ObservationIgnored private var cache: [String: Section] = [:]

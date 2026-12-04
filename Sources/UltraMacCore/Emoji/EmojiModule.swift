@@ -9,6 +9,7 @@ public final class EmojiModule: FunModule {
     public static let gifsActionID = "emoji.gifs"
     public static let suggestionsKey = "funmac.emoji.suggestions"
     public static let defaultShortcut = KeyCombo(keyCode: 47, modifiers: UInt32(controlKey | optionKey))
+    public static let defaultGIFShortcut = KeyCombo(keyCode: 43, modifiers: UInt32(controlKey | optionKey))
 
     public let id = EmojiModule.moduleID
     public let name = "Emoji & Symbols"
@@ -21,7 +22,7 @@ public final class EmojiModule: FunModule {
         [FunAction(id: Self.openActionID, title: "Search Emoji & Symbols", symbol: symbol,
                    defaultShortcut: Self.defaultShortcut) { [weak self] _ in self?.open(.emoji) },
          FunAction(id: Self.gifsActionID, title: "Search GIFs",
-                   symbol: "photo.stack") { [weak self] _ in self?.open(.gifs) }]
+                   symbol: "photo.stack", defaultShortcut: Self.defaultGIFShortcut) { [weak self] _ in self?.open(.gifs) }]
     }
 
     private let defaults: UserDefaults

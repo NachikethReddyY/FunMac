@@ -25,7 +25,7 @@ struct EmojiModuleTests {
         let module = EmojiModule(defaults: UserDefaults(suiteName: UUID().uuidString)!, suggester: nil)
         #expect(module.actions.map(\.id) == ["emoji.open", "emoji.gifs"])
         #expect(module.actions.last?.title == "Search GIFs")
-        #expect(module.actions.last?.defaultShortcut == nil)
+        #expect(module.actions.last?.defaultShortcut == EmojiModule.defaultGIFShortcut)
         #expect(module.summary.contains("KLIPY with your own free key"))
         #expect(ModuleCatalog.emoji.summary == module.summary)
     }
@@ -84,4 +84,13 @@ private final class TestHotkeys: HotkeyServing {
 private final class TestOverlays: OverlayServing {
     func show<V: View>(id: String, level: OverlayLevel, @ViewBuilder content: @escaping (ScreenInfo) -> V) {}
     func hide(id: String) {}
+
+    @Test func pickerIsAFreeStandingOverlay() {
+        let panel = EmojiPanelController.makeOverlayPanel()
+        #expect(panel.styleMask.contains(.nonactivatingPanel))
+        #expect(!panel.styleMask.contains(.titled))
+        #expect(panel.collectionBehavior.contains([.canJoinAllSpaces, .fullScreenAuxiliary]))
+        #expect(!panel.hidesOnDeactivate)
+        #expect(panel.canBecomeKey)
+    }
 }
