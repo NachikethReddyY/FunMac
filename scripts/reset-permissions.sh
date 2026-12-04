@@ -1,5 +1,5 @@
 #!/bin/bash
-# Forgets every privacy grant for both FunMac variants, so the next launch
+# Forgets every privacy grant for both Ultra Mac variants, so the next launch
 # asks again and the grant attaches to the current signed build.
 set -euo pipefail
 for bundle in com.funmac.app com.funmac.app.dev; do

@@ -1,0 +1,30 @@
+import AppKit
+import SwiftUI
+
+/// The file optimiser as a hub module. Its background work lives in `OptimiserService.shared`;
+/// the module only starts and stops it with the module's enabled state.
+@MainActor
+public final class OptimiserModule: FunModule {
+    public let id = "optimiser"
+    public let name = "Optimiser"
+    public let symbol = "arrow.down.right.and.arrow.up.left.circle"
+    public let summary = "Shrinks, converts and cleans the images that land in folders you choose, in the background."
+    public let category: ModuleCategory = .files
+    public let enabledByDefault = true
+
+    public let actions: [FunAction] = []
+
+    public init() {}
+
+    public var settingsView: AnyView? {
+        AnyView(OptimiserSettingsView(service: OptimiserService.shared))
+    }
+
+    public func start(context: ActionContext) {
+        OptimiserService.shared.start()
+    }
+
+    public func stop() {
+        OptimiserService.shared.stop()
+    }
+}

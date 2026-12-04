@@ -30,17 +30,16 @@ for but **not done yet**, plus findings, so work can resume on a fresh Mac.
 
 - Presentation Mode click swallowing, menu bar pass-through, auto-off.
 - Hand on a second monitor; Mission Control and system dialogs.
-- Real real-cursor hiding after force-quit (recovery: `pkill FunMac`, or
-  relaunch FunMac and Quit from the panel).
+- Real real-cursor hiding after force-quit (recovery: `pkill Ultra Mac`, or
+  relaunch Ultra Mac and Quit from the panel).
 
 ## After the reset
 
 1. Install Xcode, open it once, accept the license.
-2. `gh auth login`, then `gh repo clone NachikethReddyY/FunMac`.
-3. `./scripts/build.sh && open build/FunMac.app`.
+2. `gh auth login`, then `gh repo clone NachikethReddyY/Ultra-Mac`.
+3. `./scripts/build.sh && open build/UltraMac.app`.
 4. Tests: `swift test` (with Xcode no extra flags are needed).
 
 ## Later modules (separate plans, reuse the same shell)
 
-- Wallpaper switcher
 - Clipboard "drying rack"

@@ -1,0 +1,173 @@
+# Dictation
+
+A Wispr Flow replacement built into Ultra Mac: hold a key, talk, and cleaned,
+formatted text is typed into the app in front.
+
+## What the three reference projects contributed
+
+| Project | Licence | What was taken |
+| --- | --- | --- |
+| [voxflow / Typeflow](https://github.com/NachikethReddyY/voxflow) (our own) | own work | Audio conversion, OpenAI-compatible requests, redirect refusal, Keychain keys, clipboard-restore rules, refusal of password fields, recovery card, compact recorder pill |
+| [FluidVoice](https://github.com/altic-dev/FluidVoice) | GPL-3.0 | **No code or prompt text.** Only product ideas: per-app styles, history with stats, setup checklist, quarter second of leading silence, upstream FluidAudio instead of their fork |
+| [Hex](https://github.com/anomalyco/hex) | MIT | Design ideas: hold / double-tap key behaviour, app and website rules, snippets, paste-last, Apple's content-transformation guardrails for cleanup |
+
+## Pipeline
+
+```
+key: hold, or press twice for hands-free (fn/🌐, or right ⌘/⌥/⌃)
+  → the chosen microphone, read through Core Audio, 16 kHz mono, in memory
+  → optional noise removal (LocalVQE), then silence filtering (Silero)
+  → speech: Parakeet v3/v2 (FluidAudio) | Apple SpeechAnalyzer | OpenAI-compatible endpoint
+  → rules: spoken commands, hesitation sounds
+  → cleanup: S1-mini by Superwhisper then Apple Foundation Models (default) | either alone | OpenAI-compatible chat | rules only | off
+  → guard: reject answers, inventions and dropped text; fall back to the rules version
+  → style for the app or website, then dictionary and snippets
+  → paste, restore the clipboard, save text to history
+```
+
+Code is in `Sources/UltraMacCore/Dictation/`.
+
+## Decisions worth knowing
+
+- **Apple's model needs examples, not just rules.** With instructions alone it
+  returned most test transcripts unchanged. Sending examples as earlier
+  conversation turns (`CleanupPrompt.examples`) fixed self-corrections, lists
+  and email layout, and it stopped short of answering dictated questions.
+  Editing the system prompt in the app keeps the examples.
+- **Cleanup can never lose text.** Errors, timeouts and guard rejections all
+  insert the rules-only version. A failed transcription keeps the audio for
+  Retry until the next recording.
+- **Nothing is pasted somewhere unexpected.** A changed app, window, or tab,
+  a password field, or a changed selection shows a card with Copy instead.
+- **No automatic cloud fallback.** Audio or text leaves the Mac only when a
+  cloud engine or cloud cleanup is chosen.
+- **Speed comes from doing less.** A short sentence with nothing to fix skips
+  the cleanup model (`CleanupNeed`), about 0.1 s instead of 0.6–0.9 s. The
+  microphone is prepared ahead of each press.
+- **Some pages refuse pasting.** Monkeytype cancels paste events, so text is
+  typed as keystrokes there (Dictation → Settings → Insert by, in its panel).
+- **Number conversion is off by default.** The bundled normaliser turned
+  "one of the best" into "1 of the best".
+
+## Measured on an M4, 32 GB, macOS 27.2 (synthesized speech, 7 s clip)
+
+| Step | Time |
+| --- | --- |
+| First Parakeet download and compile | about 35 s, once (about 470 MB) |
+| Parakeet load afterwards | under 0.2 s |
+| Parakeet transcription | about 0.1 s |
+| Apple speech transcription | 0.2–0.3 s |
+| Apple cleanup, warmed up on key press | 0.34–0.79 s (6 to 36 words) |
+| Apple cleanup, cold | 0.6–1.4 s |
+| Microphone: key press to first audio | about 155–170 ms (250 ms without preparing it ahead) |
+| Single tap on the installed app: recorder appears / closes | 69–142 ms after press / 19–69 ms after release |
+
+Run the real-model check with
+`ULTRAMAC_E2E=1 swift test --filter DictationEndToEnd`.
+
+## Noise removal, measured
+
+Parakeet v3 word errors on four sentences with synthetic noise, LocalVQE v1.2
+unless noted:
+
+| Condition | No filter | Gentle (about half) | Full strength |
+| --- | --- | --- | --- |
+| Hiss, 0 dB | 5% | 3–5% | 15% |
+| Rumble, −5 dB | 3% | 5–8% | 79% |
+| Rumble, −10 dB | 61% | 57–59% | 100% |
+| Other voices, 3 dB | 14% | 14% | 16% |
+
+So it is **off by default**. Full-strength filtering removes sounds the
+recognizer needs. Real rooms differ from synthetic noise.
+
+## S1-mini against Apple's model
+
+On twelve sample dictations, S1-mini took 0.16–0.57 s and Apple 0.34–0.92 s
+(one 2.8 s). S1-mini wrote numbers and email addresses properly; it wrote
+"use effect" as "USEFFECT". It ignores written instructions and the system
+prompt, handles English only, and cannot edit by voice (Apple does that).
+Its first load took 15 s, later ones 0.3 s.
+
+## Learning from corrections
+
+For about 45 seconds after typing, the same field is read through
+Accessibility. Once an edit settles, changed words that sound alike and look
+like names or terms are added, with a pill offering Undo; an ordinary word is
+only suggested. Nothing but the word pair is kept. Checked against TextEdit.
+Apps that do not expose their text cannot be learned from (the log says so).
+
+## Microphones
+
+The recorder uses a Core Audio input callback, so any device can be chosen and
+the first sound arrives 30–60 ms after a press (about 170 ms before).
+"Automatic" takes the newest Bluetooth, USB or wired microphone, never a
+virtual device or an iPhone by itself, and falls back to the built-in one.
+⌃⌥M or the menu bar menu switches. Removing the device in use finishes the
+dictation with what was heard. Not yet tried with real Bluetooth hardware.
+
+## Two-pass cleanup
+
+S1-mini strips fillers and punctuates, then Apple's model formats. Either
+failing keeps the other's result. 0.5–0.9 s for short samples, 1.1 s at most
+seen. S1-mini holds about 740 MB while loaded and is released after three idle
+minutes.
+
+## Failed recordings, history and other audio
+
+History keeps three days. A dictation that fails writes its audio to
+`Application Support/FunMac/Dictation/Failed` for Retry (recorder pill or
+History page); it is deleted once retried or after the history period. While
+recording, other audio can be lowered to a share of the current volume.
+
+## Options modelled on Hex's Labs
+
+| Setting | Behaviour |
+| --- | --- |
+| Stop phrase | Hands-free only, local engines only: the last four seconds are transcribed once a second, and the phrase is removed from the result |
+| Confirm long cancels | After 10 s of recording, Escape or ✕ must be pressed twice within 3 s |
+| Failure notices | A pill says why cleanup failed when basic text was typed |
+| Vocabulary files | CSV import and export (`term,heard_as`) |
+| Words on screen | Front window captured in memory, read with Vision, names and jargon used as hints for that dictation. Off by default; needs Screen Recording |
+| Pause media | Music and Spotify by AppleScript; other apps by the MediaRemote pause command, resumed only if they went quiet |
+| Keep mic open | Input stays running, holding only the last 0.3 s, which is prepended to the next dictation |
+| Recording indicator | Follows the display under the mouse (default), the pointer itself, or stays put |
+
+Live text was left out for now.
+
+## Output
+
+- **Spoken symbols** become characters joined as written ("hashtag", "colon",
+  "forward slash", "backslash", "underscore", "at sign", brackets, and spoken
+  addresses). Applied before the model; a rewrite that loses one is refused,
+  and web addresses skip the model.
+- **Spoken formatting:** new line, new paragraph, line break, quotes in pairs,
+  scratch that.
+- **Fix misheard words:** Apple's model is told to correct clearly misheard
+  words, with the window title and up to 200 characters before the cursor as
+  context (on-device models only). Tried: "sever", "in voice", "twice a daze";
+  instructions planted in the context were ignored.
+- **Neutral voice** is a switch that rewrites into plain wording.
+
+## Where text goes
+
+If you moved while dictating, it is typed into the text field you are in when
+it is ready. A password field, no text field, or a paste that visibly did not
+land leaves the text on the clipboard, with a Copy card.
+
+## History
+
+Text for three days; daily and hourly counts are kept longer for statistics.
+Each entry can be fixed (which teaches the dictionary) or used to add a word.
+
+## Not verified yet
+
+These need a person at the Mac: a live microphone, the fn key and event tap,
+pasting into real apps (browsers, Slack, terminals), Bluetooth microphones,
+sleep during a recording, and a real cloud provider.
+
+## Not built
+
+Meeting recording and summaries (the Granola side), live text while speaking,
+learning words from your corrections, other local models such as Whisper
+(a local server works through the OpenAI-compatible option), and rules based
+on a page's address rather than its window title.

@@ -1,0 +1,26 @@
+# Interface
+
+How Ultra Mac applies Apple's
+[Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines)
+on macOS.
+
+| Surface | Rule applied |
+| --- | --- |
+| Menu bar | Clicking the icon opens a menu, not a popover. Commands show their shortcuts; related ones sit in submenus. The icon can be hidden (Settings, or ⌘-drag it out); opening the app again brings the window back. |
+| App menus | While a window is open: the standard Ultra Mac, File, Edit, View, Window and Help menus, so ⌘C, ⌘V, ⌘W and ⌘, work. |
+| Settings | A separate window on ⌘, with toolbar panes (General, Permissions), titled after the pane, reopening on the last one. |
+| Main window | System title bar and toolbar. A sidebar with one row per feature; a feature with several pages, such as Dictation, switches them inside its panel. Search fields in the toolbar. |
+| Features | Every feature, Dictation included, is treated alike: one sidebar row and one entry in the menu bar menu. |
+| Pages | Grouped forms with standard controls, system colors and text styles. A feature's switch, settings, shortcuts, then removal. |
+| Lists | Per-row commands in a More menu and the context menu. The dictionary is a two-column table. |
+| Alerts | Destructive actions ask first; the destructive button is never the default. |
+| Permissions | Asked for when a feature or a button needs them, never at launch. |
+| Writing | Title-style capitals for menus, buttons and headings; sentence-style for setting names. An ellipsis means more is needed before anything happens. |
+| Recorder | Liquid Glass on macOS 26 and later, shaded for contrast. Honors Reduce Motion, Reduce Transparency and Increase Contrast, and announces messages to VoiceOver. |
+
+Feature-specific surfaces that are their own thing, such as Poke's pointer,
+the clothesline and Lid Fold's effect, keep their look; their menus are
+standard ones.
+
+`scripts/build.sh` records the SDK the app was built with. Without that,
+macOS draws it in its pre-macOS 26 style.
