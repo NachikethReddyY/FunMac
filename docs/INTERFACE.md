@@ -18,6 +18,7 @@ on macOS.
 | Writing | Title-style capitals for menus, buttons and headings; sentence-style for setting names. An ellipsis means more is needed before anything happens. |
 | Recorder | Tinted Liquid Glass on macOS 26 and later, darkened for contrast. Honors Reduce Motion, Reduce Transparency and Increase Contrast, and announces messages to VoiceOver. |
 | Clipboard | A list with a preview of the selected item beside it. Single click selects; Return or double-click pastes; Shift-Return pastes plain text. Keyboard: arrows move, ⌘1–9 paste a row, ⌘F searches, Tab cycles the type filters, ⌘P pins and ⌘⌫ deletes. Per-row commands in a More menu and the context menu. |
+| Emoji picker | Search field and a category menu above a grid. Frequently Used first. Single click selects; Return or double-click pastes. Keyboard: arrows move in the grid, Tab cycles categories, ⌘C copies, ⇧⌘C copies the name, ⌘K shows actions, ⌘I asks Apple Intelligence. The same commands are in the context menu. Suggestions arrive in their own section and never block typing. |
 | Style editor | Preview on the left, inspector on the right (backdrop, size, frame, shadow, corners). Copy (⌘C) copies the picture, Save… (⌘S) writes it to a file, Done (Return) closes. Save as New Style…, Rename… and Delete… sit in the inspector; Delete asks first. |
 
 Feature-specific surfaces that are their own thing, such as Poke's pointer,

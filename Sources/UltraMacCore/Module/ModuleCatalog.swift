@@ -74,6 +74,7 @@ public enum ModuleCatalog {
     public static let pokeID = "poke"
     public static let hyperID = "hyper"
     public static let clipboardID = "clipboard"
+    public static let emojiID = "emoji"
 
     public static let poke = ModuleCatalogEntry(
         id: pokeID,
@@ -120,6 +121,16 @@ public enum ModuleCatalog {
         factory: { environment in
             ClipboardModule(store: environment.clipboard)
         }
+    )
+
+    public static let emoji = ModuleCatalogEntry(
+        id: emojiID,
+        name: "Emoji & Symbols",
+        symbol: "face.smiling",
+        summary: "Search emoji and symbols by name and paste them into any app. Apple Intelligence suggests one when nothing matches.",
+        category: .keyboard,
+        enabledByDefault: false,
+        factory: { _ in EmojiModule() }
     )
 
     public static let screenshotID = "screenshot"
@@ -180,7 +191,7 @@ public enum ModuleCatalog {
     )
 
     /// Every available feature. IDs are unique.
-    public static var all: [ModuleCatalogEntry] { [dictation, poke, hyper, clipboard, screenshot, optimiser, wallpaper, lidFold] }
+    public static var all: [ModuleCatalogEntry] { [dictation, poke, hyper, clipboard, emoji, screenshot, optimiser, wallpaper, lidFold] }
 
     /// The catalog entry with `id`, if any.
     public static func entry(id: String) -> ModuleCatalogEntry? {

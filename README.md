@@ -48,6 +48,12 @@ click selects an item and shows its preview; Return or a double-click pastes
 it, and Shift-Return pastes plain text. ⌘1–9 paste a row by number. Its More
 menu and right-click menu hold the same commands.
 
+Install and enable **Emoji & Symbols** from **Features**. Press **⌃⌥.** to
+search emoji and Unicode symbols (arrows, math, currency, ⌘⌥⇧…) by name or
+slang. Return pastes into the front app and keeps your clipboard. ⌘K shows more
+actions. When nothing matches, Apple Intelligence (macOS 26 or later) suggests a
+few emoji, best first.
+
 **Screenshots** can copy text or QR codes from any part of the screen: press
 **⌃⌥⇧T** for Capture Text, in any language Vision supports. **Style
 Screenshots…** in the Screenshots menu opens the style editor for one or more

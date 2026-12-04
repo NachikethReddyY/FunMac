@@ -8,7 +8,12 @@ struct ClipboardPopupView: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                ClipboardSearchField(model: model)
+                PanelSearchField(
+                    text: model.query,
+                    placeholder: "Search Clipboard",
+                    onChange: { model.query = $0 },
+                    registerFocus: { model.focusSearch = $0 }
+                )
                 Picker("Show", selection: $model.filter) {
                     ForEach(ClipboardFilter.allCases, id: \.self) { Text($0.title).tag($0) }
                 }

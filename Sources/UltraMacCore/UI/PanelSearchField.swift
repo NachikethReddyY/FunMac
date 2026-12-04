@@ -1,10 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// The system search field. AppKit rather than a SwiftUI `TextField`, so the
-/// popup can give it the cursor at once and keystrokes are never lost.
-struct ClipboardSearchField: NSViewRepresentable {
-    let model: ClipboardPanelModel
+/// An AppKit search field that can be focused as soon as its panel opens.
+struct PanelSearchField: NSViewRepresentable {
+    let text: String
+    let placeholder: String
+    let onChange: @MainActor (String) -> Void
+    let registerFocus: @MainActor (@escaping @MainActor () -> Void) -> Void
 
     final class Field: NSSearchField {
         override func viewDidMoveToWindow() {
@@ -13,8 +15,8 @@ struct ClipboardSearchField: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.takeCursor(selectingAll: false) }
         }
 
-        /// Gives the field the keyboard, with the cursor at the end unless
-        /// everything should be selected.
+        /// Gives the field the keyboard, with the cursor at the end unless all
+        /// text should be selected.
         func takeCursor(selectingAll: Bool) {
             guard let window else { return }
             if currentEditor() == nil { window.makeFirstResponder(self) }
@@ -27,31 +29,32 @@ struct ClipboardSearchField: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject, NSSearchFieldDelegate {
-        let model: ClipboardPanelModel
+        var onChange: @MainActor (String) -> Void
 
-        init(model: ClipboardPanelModel) {
-            self.model = model
+        init(onChange: @escaping @MainActor (String) -> Void) {
+            self.onChange = onChange
         }
 
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSSearchField else { return }
-            MainActor.assumeIsolated { model.query = field.stringValue }
+            MainActor.assumeIsolated { onChange(field.stringValue) }
         }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(model: model) }
+    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange) }
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
-        field.placeholderString = "Search Clipboard"
-        field.setAccessibilityLabel("Search Clipboard")
+        field.placeholderString = placeholder
+        field.setAccessibilityLabel(placeholder)
         field.delegate = context.coordinator
         field.sendsSearchStringImmediately = true
-        model.focusSearch = { [weak field] in field?.takeCursor(selectingAll: true) }
+        registerFocus { [weak field] in field?.takeCursor(selectingAll: true) }
         return field
     }
 
     func updateNSView(_ field: Field, context: Context) {
-        if field.stringValue != model.query { field.stringValue = model.query }
+        context.coordinator.onChange = onChange
+        if field.stringValue != text { field.stringValue = text }
     }
 }

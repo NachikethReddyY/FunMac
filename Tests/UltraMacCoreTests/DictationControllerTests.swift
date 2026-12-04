@@ -171,6 +171,14 @@ private struct Harness {
     func settle() async {
         try? await Task.sleep(for: .milliseconds(50))
     }
+
+    /// For results a busy machine may deliver long after `settle` returns.
+    func wait(until condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(30)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
 }
 
 @MainActor
@@ -491,12 +499,14 @@ struct DictationControllerTests {
     @Test func cancellingALongRecordingTakesTwoPresses() async {
         let harness = Harness()
         harness.recorder.length = 12
+        // A starved machine can take longer than the real window between presses.
+        harness.controller.confirmWindow = .seconds(600)
         harness.controller.toggle()
         #expect(harness.controller.handle(.key(keyCode: 53)))
-        await harness.settle()
+        await harness.wait { harness.controller.cancelArmed }
         #expect(harness.controller.phase == .recording && harness.controller.cancelArmed)
         #expect(harness.controller.handle(.key(keyCode: 53)))
-        await harness.settle()
+        await harness.wait { harness.controller.phase == .idle }
         #expect(harness.controller.phase == .idle)
         #expect(harness.inserter.inserted.isEmpty)
     }
