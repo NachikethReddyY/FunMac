@@ -13,8 +13,6 @@ final class ClotheslineController {
     /// Opens a screenshot from the line in the editor. Set by the Screenshots module.
     var onOpenInEditor: ((URL) -> Void)?
 
-    private let cardMenu = CardMenuController()
-    private var menuCardID: UUID?
     private var watcher: ClotheslineWatcher?
     private var panel: ClotheslinePanel?
     private let sectors = ClotheslineSectorsController()
@@ -27,7 +25,6 @@ final class ClotheslineController {
     private let storeURL = LineStore.defaultURL()
 
     init() {
-        cardMenu.onAction = { [weak self] item in self?.perform(item) }
         model.onChange = { [weak self] in self?.persist() }
     }
 
@@ -59,18 +56,20 @@ final class ClotheslineController {
 
     // MARK: Card menu
 
-    /// A card was clicked: open its menu beside it.
+    /// A card was clicked: open its menu below it.
     func selectCard(_ id: UUID) {
-        guard let panel, let index = model.displayed.firstIndex(where: { $0.id == id }),
-              let screen = Self.screenUnderPointer() else { return }
+        guard let panel, let index = model.displayed.firstIndex(where: { $0.id == id }) else { return }
         let rect = cardScreenRects(in: panel.frame)[index]
-        menuCardID = id
-        cardMenu.show(near: rect, on: screen)
+        // After the click is handled, since the menu takes over until it closes.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                CardMenu.popUp(below: rect) { [weak self] item in self?.perform(item, on: id) }
+            }
+        }
     }
 
-    private func perform(_ item: CardMenuItem) {
-        guard let id = menuCardID, let entry = model.entries.first(where: { $0.id == id }) else { return }
-        menuCardID = nil
+    private func perform(_ item: CardMenuItem, on id: UUID) {
+        guard let entry = model.entries.first(where: { $0.id == id }) else { return }
         switch item {
         case .openInEditor:
             onOpenInEditor?(entry.url)
@@ -220,7 +219,6 @@ final class ClotheslineController {
     func hide() {
         panel?.orderOut(nil)
         sectors.hide()
-        cardMenu.close()
         isShowing = false
         stopPointerTracking()
     }
@@ -341,13 +339,11 @@ final class ClotheslineController {
         updateClickThrough()
     }
 
-    /// Hides the line when a click lands outside the line and its menu.
+    /// Hides the line when a click lands outside it.
     /// Clicks on the line's cards are inside it, so they never hide it.
     private func hideIfClickedOutside() {
         guard isShowing, let panel else { return }
         let mouse = NSEvent.mouseLocation
-        if let menu = cardMenu.frame, menu.contains(mouse) { return }
-        cardMenu.close()
         if panel.frame.contains(mouse) { return }
         hide()
     }

@@ -47,6 +47,9 @@ public final class PokeModule: FunModule {
     public private(set) var isPokeRunning = false
     public private(set) var isPresentationActive = false
 
+    /// Whether Poke is switched on as a feature, so its controls work.
+    var isAvailable: Bool { context != nil }
+
     /// Shown when a Poke shortcut is set but the hub could not register it.
     public var hotkeyError: String? {
         guard let context else { return nil }
@@ -95,15 +98,7 @@ public final class PokeModule: FunModule {
     }
 
     public var settingsView: AnyView? {
-        AnyView(VStack {
-            if let hotkeyError {
-                Text(hotkeyError).foregroundStyle(.secondary)
-            }
-            if let presentationError {
-                Text(presentationError).foregroundStyle(.secondary)
-            }
-            PokeSettingsView(settings: Binding(get: { self.settings }, set: { self.settings = $0 }))
-        })
+        AnyView(PokeModuleSettings(poke: self))
     }
 
     /// The action's current shortcut as text, or `nil` when it is unbound. Reads
@@ -246,5 +241,30 @@ public final class PokeModule: FunModule {
             Text(message).font(.callout).padding(12).background(.regularMaterial, in: Capsule())
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.context?.overlays.hide(id: "funmac.poke.presentation-error") }
+    }
+}
+
+/// Poke's switches, any problem, and its look and sound.
+private struct PokeModuleSettings: View {
+    let poke: PokeModule
+
+    var body: some View {
+        Section {
+            Toggle("Show the poke pointer", isOn: Binding(get: { poke.isPokeRunning }, set: { poke.setPokeRunning($0) }))
+                .disabled(!poke.isAvailable)
+            Toggle("Presentation Mode", isOn: Binding(
+                get: { poke.isPresentationActive }, set: { poke.setPresentation($0) }
+            ))
+            .disabled(!poke.isAvailable)
+            if let message = poke.presentationError ?? poke.hotkeyError {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Controls")
+        } footer: {
+            Text("Presentation Mode turns your clicks into pokes, so nothing underneath is clicked.")
+        }
+        PokeSettingsView(settings: Binding(get: { poke.settings }, set: { poke.settings = $0 }))
     }
 }

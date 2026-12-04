@@ -54,8 +54,7 @@ struct CaptureEditorView: View {
     @State private var status: String?
 
     var body: some View {
-        VStack(spacing: 8) {
-            toolbar
+        VStack(spacing: 12) {
             GeometryReader { proxy in
                 let scale = fitScale(for: proxy.size)
                 ZStack(alignment: .topLeading) {
@@ -75,53 +74,67 @@ struct CaptureEditorView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .contentShape(Rectangle())
                 .gesture(dragGesture(scale: scale))
+                .accessibilityLabel("Screenshot")
             }
             footer
         }
-        .padding(12)
-        .frame(minWidth: 480, minHeight: 320)
+        .padding(16)
+        .frame(minWidth: 560, minHeight: 340)
+        // Escape finishes too, so marks are never lost.
+        .background {
+            Button("Close", action: finish)
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .toolbar { toolbar }
     }
 
-    private var toolbar: some View {
-        HStack(spacing: 6) {
-            ForEach(EditorTool.allCases) { candidate in
-                Button {
-                    tool = candidate
-                } label: {
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Picker("Tool", selection: $tool) {
+                ForEach(EditorTool.allCases) { candidate in
                     Label(candidate.title, systemImage: candidate.symbol)
                         .labelStyle(.iconOnly)
-                        .frame(width: 26, height: 22)
+                        .help(candidate.title)
+                        .tag(candidate)
                 }
-                .buttonStyle(.bordered)
-                .tint(tool == candidate ? .accentColor : nil)
-                .help(candidate.title)
             }
-            Divider().frame(height: 18)
-            Button("Undo") { document.undo() }
+            .pickerStyle(.segmented)
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button { document.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                .keyboardShortcut("z")
                 .disabled(!document.canUndo)
-            Button("Hide Sensitive") { hideSensitiveText() }
-                .help("Find emails, card numbers and API keys with on-device text recognition, and blur them")
-            Spacer()
+                .help("Undo")
+            Button(action: hideSensitiveText) { Label("Redact Sensitive Text", systemImage: "eye.slash.circle") }
+                .help("Blur emails, card numbers and API keys, found on this Mac")
+            Button { actions.copyText(rendered()) } label: { Label("Copy Text", systemImage: "text.viewfinder") }
+                .help("Copy the text in the picture")
+            Button { actions.pin(rendered()) } label: { Label("Pin to Screen", systemImage: "pin") }
+                .help("Keep the picture floating on screen")
         }
     }
 
     private var footer: some View {
         HStack {
             if let status {
-                Text(status).font(.caption).foregroundStyle(.secondary)
+                Text(status).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Copy Text") { actions.copyText(rendered()) }
-            Button("Pin") { actions.pin(rendered()) }
             Button("Save") { actions.save(rendered()) }
+                .keyboardShortcut("s")
             Button("Copy") { actions.copy(rendered()) }
+                .keyboardShortcut("c")
+            Button("Done", action: finish)
                 .keyboardShortcut(.defaultAction)
-            Button("Done") {
-                actions.done(rendered(), !document.annotations.isEmpty)
-                actions.close()
-            }
-                .keyboardShortcut(.cancelAction)
         }
+    }
+
+    private func finish() {
+        actions.done(rendered(), !document.annotations.isEmpty)
+        actions.close()
     }
 
     private func rendered() -> CGImage {
@@ -250,19 +263,18 @@ final class CaptureEditorController {
     func show(image: CGImage, actions: EditorActions) {
         close()
         let scale = NSScreen.main?.backingScaleFactor ?? 2
-        let width = min(1000, max(520, CGFloat(image.width) / scale + 40))
+        let width = min(1000, max(600, CGFloat(image.width) / scale + 40))
         let height = min(760, max(360, CGFloat(image.height) / scale + 110))
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: width, height: height),
-            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
+        let host = NSHostingController(rootView: CaptureEditorView(base: image, actions: actions))
+        host.sceneBridgingOptions = [.toolbars]
+        let panel = NSPanel(contentViewController: host)
+        panel.styleMask = [.titled, .closable, .resizable]
         panel.title = "Screenshot"
-        panel.titlebarAppearsTransparent = true
+        panel.toolbarStyle = .unified
         panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
         panel.level = .floating
-        panel.contentView = NSHostingView(rootView: CaptureEditorView(base: image, actions: actions))
+        panel.setContentSize(NSSize(width: width, height: height))
         panel.center()
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

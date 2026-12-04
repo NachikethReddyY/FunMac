@@ -49,6 +49,7 @@ final class DictationHUD {
         let armed = controller.cancelArmed
         let placement = controller.settings.value.indicator
         guard visible else {
+            announced = nil
             panel?.orderOut(nil)
             follow?.invalidate()
             follow = nil
@@ -61,6 +62,7 @@ final class DictationHUD {
         let panel = panel ?? makePanel()
         self.panel = panel
         if !panel.isVisible { screen = Self.screenUnderMouse }
+        announce(phase)
         self.size = size
         place(panel, placement)
         panel.orderFrontRegardless()
@@ -69,6 +71,25 @@ final class DictationHUD {
 
     static let confirmSize = CGSize(width: 232, height: 34)
     private var size = CGSize.zero
+    private var announced: String?
+
+    /// The panel never takes focus, so VoiceOver is told what it says.
+    private func announce(_ phase: DictationPhase) {
+        let text: String? = switch phase {
+        case .recording: "Dictation started"
+        case .done: "Text inserted"
+        case .message(let text): text
+        case .recovery(_, let reason): reason
+        case .dictionary(let notice): DictationHUDView.title(notice)
+        case .idle, .transcribing, .polishing: nil
+        }
+        guard text != announced else { return }
+        announced = text
+        guard let text else { return }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+        ])
+    }
 
     private static var screenUnderMouse: NSScreen? {
         NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
@@ -170,34 +191,46 @@ final class DictationHUD {
     }
 }
 
-/// The dark glass every state of the recorder sits on.
+/// The dark surface every state of the recorder sits on: Liquid Glass where
+/// the system has it, and solid when Reduce Transparency is on.
 private struct Glass<S: InsettableShape>: ViewModifier {
     let shape: S
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
     func body(content: Content) -> some View {
-        content
-            .background {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(LinearGradient(
-                    colors: [Color(white: 0.13).opacity(0.94), Color(white: 0.06).opacity(0.96)],
-                    startPoint: .top, endPoint: .bottom
-                ))
+        Group {
+            if reduceTransparency {
+                content.background { shape.fill(Color(white: 0.1)) }
+                    .overlay(shape.strokeBorder(.white.opacity(0.3), lineWidth: 1))
+            } else if #available(macOS 26.0, *) {
+                // The shade keeps white text readable over bright windows.
+                content.background { shape.fill(.black.opacity(0.62)) }
+                    .glassEffect(.regular, in: shape)
+            } else {
+                content
+                    .background {
+                        shape.fill(.ultraThinMaterial)
+                        shape.fill(Color(white: 0.09).opacity(0.92))
+                    }
+                    .overlay(shape.strokeBorder(.white.opacity(0.15), lineWidth: 1))
             }
-            .overlay(shape.strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
-                lineWidth: 1
-            ))
-            .shadow(color: .black.opacity(0.35), radius: 9, y: 4)
+        }
+        .overlay {
+            if contrast == .increased { shape.strokeBorder(.white.opacity(0.8), lineWidth: 1) }
+        }
+        .shadow(color: .black.opacity(0.3), radius: 9, y: 4)
     }
 }
 
 struct DictationHUDView: View {
     let controller: DictationController
 
-    private static let recordingColor = Color(red: 1.0, green: 0.36, blue: 0.34)
-    private static let editingColor = Color(red: 0.70, green: 0.55, blue: 1.0)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var accent: Color { controller.isEditing ? Self.editingColor : Self.recordingColor }
+    /// Red while recording speech, purple while recording an editing instruction.
+    private var accent: Color { controller.isEditing ? .purple : .red }
 
     var body: some View {
         content
@@ -222,7 +255,7 @@ struct DictationHUDView: View {
             Text("Press Esc again to discard")
                 .font(.system(size: 12, weight: .semibold))
                 .frame(maxWidth: .infinity)
-            round("trash", "Discard the dictation", fill: Self.recordingColor) { controller.cancel() }
+            round("trash", "Discard the dictation", fill: .red) { controller.cancel() }
         }
     }
 
@@ -240,7 +273,7 @@ struct DictationHUDView: View {
         case .done:
             Image(systemName: "checkmark")
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(Color(red: 0.45, green: 0.9, blue: 0.62))
+                .foregroundStyle(.green)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .modifier(Glass(shape: Circle()))
                 .accessibilityLabel("Text inserted")
@@ -257,8 +290,8 @@ struct DictationHUDView: View {
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 9)
-                        .frame(height: 22)
-                        .background(.white.opacity(0.16), in: Capsule())
+                        .frame(height: 24)
+                        .background(.white.opacity(0.18), in: Capsule())
                         .help("Transcribe the recording anyway")
                 }
             }
@@ -286,7 +319,7 @@ struct DictationHUDView: View {
         pill {
             Image(systemName: "character.book.closed")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color(red: 0.55, green: 0.78, blue: 1.0))
+                .foregroundStyle(.blue)
                 .padding(.leading, 6)
             Text(Self.title(notice))
                 .font(.system(size: 12, weight: .medium))
@@ -299,7 +332,7 @@ struct DictationHUDView: View {
                 capsuleButton("Redo") { controller.redoDictionary(changes) }
             case .suggested(let correction):
                 capsuleButton("Add") { controller.acceptSuggestion(correction) }
-                round("xmark", "Not now", fill: .white.opacity(0.12)) { controller.dismiss() }
+                round("xmark", "Not now", fill: .white.opacity(0.16)) { controller.dismiss() }
             }
         }
     }
@@ -309,8 +342,8 @@ struct DictationHUDView: View {
             .buttonStyle(.plain)
             .font(.system(size: 11, weight: .semibold))
             .padding(.horizontal, 10)
-            .frame(height: 22)
-            .background(.white.opacity(0.16), in: Capsule())
+            .frame(height: 24)
+            .background(.white.opacity(0.18), in: Capsule())
     }
 
     private func pill(@ViewBuilder content: () -> some View) -> some View {
@@ -323,11 +356,15 @@ struct DictationHUDView: View {
     @ViewBuilder
     private var recording: some View {
         if controller.handsFree {
-            round("xmark", "Cancel dictation", fill: .white.opacity(0.12)) { controller.requestCancel() }
+            round("xmark", "Cancel dictation", fill: .white.opacity(0.16)) { controller.requestCancel() }
         } else {
-            Circle().fill(accent).frame(width: 7, height: 7)
-                .shadow(color: accent.opacity(0.8), radius: 4)
-                .padding(.leading, 6)
+            // A shape as well as a color says which kind of recording this is.
+            Image(systemName: controller.isEditing ? "wand.and.stars" : "circle.fill")
+                .font(.system(size: controller.isEditing ? 10 : 7, weight: .bold))
+                .foregroundStyle(accent)
+                .frame(width: 10)
+                .padding(.leading, 5)
+                .accessibilityLabel(controller.isEditing ? "Editing by voice" : "Recording")
         }
         if controller.isConnectingMicrophone {
             Text("Connecting…")
@@ -368,14 +405,14 @@ struct DictationHUDView: View {
 
     private func working(_ title: String) -> some View {
         HStack(spacing: 7) {
-            TimelineView(.animation(minimumInterval: 0.08)) { timeline in
+            TimelineView(.animation(minimumInterval: 0.08, paused: reduceMotion)) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
                 HStack(spacing: 2.5) {
                     ForEach(0..<3, id: \.self) { index in
                         Circle()
                             .fill(.white)
                             .frame(width: 4, height: 4)
-                            .opacity(0.3 + 0.7 * max(0, sin(time * 7 - Double(index) * 0.9)))
+                            .opacity(reduceMotion ? 0.7 : 0.3 + 0.7 * max(0, sin(time * 7 - Double(index) * 0.9)))
                     }
                 }
             }
@@ -392,7 +429,7 @@ struct DictationHUDView: View {
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(2)
                 Spacer()
-                round("xmark", "Dismiss", fill: .white.opacity(0.12)) { controller.dismiss() }
+                round("xmark", "Dismiss", fill: .white.opacity(0.16)) { controller.dismiss() }
             }
             ScrollView {
                 Text(text)
@@ -424,9 +461,10 @@ struct DictationHUDView: View {
     private func round(_ symbol: String, _ label: String, fill: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 9, weight: .bold))
-                .frame(width: 22, height: 22)
+                .font(.system(size: 10, weight: .bold))
+                .frame(width: 24, height: 24)
                 .background(fill, in: Circle())
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .help(label)

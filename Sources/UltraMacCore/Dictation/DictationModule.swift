@@ -31,7 +31,7 @@ public final class DictationModule: FunModule {
         let modifiers = UInt32(controlKey | optionKey)
         return [
             // No default shortcut: pressing the dictation key twice does this.
-            FunAction(id: Self.toggleActionID, title: toggleTitle, symbol: symbol) { [weak self] _ in
+            FunAction(id: Self.toggleActionID, title: "Start or Stop Dictation", symbol: symbol, hint: toggleHint) { [weak self] _ in
                 self?.controller.toggle()
             },
             FunAction(
@@ -49,14 +49,14 @@ public final class DictationModule: FunModule {
         ]
     }
 
-    private var toggleTitle: String {
+    private var toggleHint: String? {
         let settings = controller.settings.value
-        guard settings.trigger != .none, settings.doubleTapHandsFree else { return "Start or Stop Dictation" }
-        return "Hands-free (press \(settings.trigger.shortTitle) twice)"
+        guard settings.trigger != .none, settings.doubleTapHandsFree else { return nil }
+        return "Or press \(settings.trigger.shortTitle) twice"
     }
 
     public var settingsView: AnyView? {
-        AnyView(DictationBehaviorSettingsView(store: controller.settings))
+        AnyView(DictationKeySection(store: controller.settings))
     }
 
     public func start(context: ActionContext) {

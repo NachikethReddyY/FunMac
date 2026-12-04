@@ -5,43 +5,44 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Dictation window page, split into tabs.
-struct DictationPage: View {
+/// The Dictation feature's panel: its pages, switched at the top.
+struct DictationFeatureView: View {
     let model: LauncherModel
     let dictation: DictationModule
 
-    enum Tab: String, CaseIterable, Identifiable {
-        case home = "Home"
-        case settings = "Settings"
-        case cleanup = "Cleanup"
-        case styles = "Styles"
-        case history = "History"
-        case general = "General"
-        var id: String { rawValue }
+    var body: some View {
+        page
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    Picker("Page", selection: Binding(
+                        get: { model.dictationSection }, set: { model.dictationSection = $0 }
+                    )) {
+                        ForEach(DictationSection.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    Divider()
+                }
+                .background(.bar)
+            }
+            .navigationTitle("Dictation")
     }
 
-    @State private var tab: Tab = .home
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Picker("Section", selection: $tab) {
-                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            Divider()
-            switch tab {
-            case .home: DictationHomeView(model: model, controller: dictation.controller, open: { tab = $0 })
-            case .settings: DictationSettingsView(controller: dictation.controller)
-            case .cleanup: DictationCleanupView(controller: dictation.controller)
-            case .styles: DictationStylesView(controller: dictation.controller)
-            case .history: DictationHistoryView(controller: dictation.controller)
-            case .general: ModuleDetailView(model: model, moduleID: dictation.id)
-            }
+    @ViewBuilder
+    private var page: some View {
+        let controller = dictation.controller
+        switch model.dictationSection {
+        case .overview: DictationHomeView(model: model, controller: controller)
+        case .history: DictationHistoryView(controller: controller)
+        case .dictionary: DictationDictionaryView(store: controller.settings)
+        case .styles: DictationStylesView(controller: controller)
+        case .cleanup: DictationCleanupView(controller: controller)
+        case .settings: DictationSettingsView(model: model, controller: controller)
         }
-        .navigationTitle("Dictation")
     }
 }
 
@@ -57,10 +58,10 @@ extension DictationSettingsStore {
 struct DictationHomeView: View {
     let model: LauncherModel
     let controller: DictationController
-    let open: (DictationPage.Tab) -> Void
 
     @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
     @State private var trusted = AXIsProcessTrusted()
+    @State private var fnKeyFree = Self.fnKeyDoesNothing
     @State private var practice = ""
     @State private var fileStatus: String?
     @State private var fileText: String?
@@ -70,69 +71,38 @@ struct DictationHomeView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Dictation", isOn: model.isEnabledBinding(for: DictationModule.moduleID))
-                Text(usage).font(.callout).foregroundStyle(.secondary)
-            }
-            Section("Setup") {
-                check("Microphone", done: microphone == .authorized, detail: "Needed to hear you.") {
-                    Button("Allow") {
-                        if microphone == .notDetermined {
-                            Task {
-                                _ = await AVCaptureDevice.requestAccess(for: .audio)
-                                microphone = AVCaptureDevice.authorizationStatus(for: .audio)
-                            }
-                        } else {
-                            openPrivacy("Privacy_Microphone")
-                        }
-                    }
-                }
-                check("Accessibility", done: trusted, detail: "Needed for the dictation key and for typing into other apps. If it is switched on but still shown as missing, remove Ultra Mac from the list and add it again.") {
-                    Button("Open Settings") {
-                        let key = "AXTrustedCheckOptionPrompt"
-                        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-                        openPrivacy("Privacy_Accessibility")
-                    }
-                }
-                check("Speech model", done: controller.modelState == .ready, detail: modelDetail) {
-                    SpeechModelControl(controller: controller)
-                }
-                if controller.settings.value.cleanup == .apple {
-                    check("Apple Intelligence", done: LocalModelStatus.current == .available, detail: LocalModelStatus.current.cleanupMessage) {
-                        Button("Open Settings") {
-                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension")!)
-                        }
-                    }
-                }
-                if controller.settings.value.trigger == .fn {
-                    LabeledContent {
-                        Button("Keyboard Settings") {
-                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!)
-                        }
-                    } label: {
-                        Text("fn key")
-                        Text("Set “Press 🌐 key to” to “Do Nothing”, so macOS does not also react.")
-                    }
+                Toggle(isOn: model.isEnabledBinding(for: DictationModule.moduleID)) {
+                    Text("Dictation")
+                    Text(usage)
                 }
             }
-            Section("Practice") {
+            if !isSetUp { setup }
+            Section {
                 TextEditor(text: $practice)
                     .font(.body)
-                    .frame(minHeight: 70)
+                    .frame(minHeight: 72)
                     .accessibilityLabel("Practice dictation here")
-                Text("Click in the box, then use \(controller.settings.value.trigger == .none ? "the shortcut" : "the dictation key"). Dictating into Ultra Mac itself shows the text in a card to copy.")
-                    .font(.caption).foregroundStyle(.secondary)
                 if let result = controller.lastResult {
                     LabeledContent("Heard", value: result.raw)
                     LabeledContent("Written", value: result.text)
                     if let note = result.note {
-                        Text("Basic rules were used: \(note)").font(.caption).foregroundStyle(.orange)
+                        Label("Basic rules were used: \(note)", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.secondary)
                     }
                 }
+            } header: {
+                Text("Practice")
+            } footer: {
+                Text("Click in the box, then use \(controller.settings.value.trigger == .none ? "your shortcut" : "the dictation key"). Inside Ultra Mac the text appears on a card to copy.")
             }
             stats
-            Section("Audio file") {
-                Button("Transcribe a file…", action: chooseFile)
-                if let fileStatus { Text(fileStatus).font(.caption).foregroundStyle(.secondary) }
+            Section("Audio File") {
+                LabeledContent {
+                    Button("Transcribe File…", action: chooseFile)
+                } label: {
+                    Text("Transcribe a recording")
+                    if let fileStatus { Text(fileStatus) }
+                }
                 if let fileText {
                     ScrollView { Text(fileText).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                         .frame(maxHeight: 160)
@@ -145,25 +115,81 @@ struct DictationHomeView: View {
         .onReceive(refresh) { _ in
             microphone = AVCaptureDevice.authorizationStatus(for: .audio)
             trusted = AXIsProcessTrusted()
+            fnKeyFree = Self.fnKeyDoesNothing
         }
+    }
+
+    private static var fnKeyDoesNothing: Bool {
+        // "Press 🌐 key to": 0 is Do Nothing.
+        UserDefaults(suiteName: "com.apple.HIToolbox")?.object(forKey: "AppleFnUsageType") as? Int == 0
+    }
+
+    private var needsIntelligence: Bool {
+        controller.settings.value.cleanup == .apple && LocalModelStatus.current != .available
+    }
+
+    private var isSetUp: Bool {
+        microphone == .authorized && trusted && controller.modelState == .ready && !needsIntelligence
+            && (controller.settings.value.trigger != .fn || fnKeyFree)
+    }
+
+    private var setup: some View {
+        Section("Finish Setting Up") {
+            if microphone != .authorized {
+                step("Microphone", "Lets Dictation hear you.") {
+                    Button(PermissionKind.microphone.requestTitle) { PermissionKind.microphone.request() }
+                }
+            }
+            if !trusted {
+                step("Accessibility", "Needed for the dictation key and for typing into other apps. If it is already on, remove Ultra Mac from the list and add it again.") {
+                    Button(PermissionKind.accessibility.requestTitle) { PermissionKind.accessibility.request() }
+                }
+            }
+            if controller.modelState != .ready {
+                step("Speech model", modelDetail) { SpeechModelControl(controller: controller) }
+            }
+            if needsIntelligence {
+                step("Apple Intelligence", LocalModelStatus.current.cleanupMessage) {
+                    Button("Open System Settings…") { open("x-apple.systempreferences:com.apple.Siri-Settings.extension") }
+                }
+            }
+            if controller.settings.value.trigger == .fn, !fnKeyFree {
+                step("🌐 key", "Set “Press 🌐 key to” to “Do Nothing”, so macOS does not also react.") {
+                    Button("Open Keyboard Settings…") { open("x-apple.systempreferences:com.apple.Keyboard-Settings.extension") }
+                }
+            }
+        }
+    }
+
+    private func step(_ title: String, _ detail: String, @ViewBuilder fix: () -> some View) -> some View {
+        LabeledContent {
+            fix()
+        } label: {
+            Label(title, systemImage: "exclamationmark.circle")
+            Text(detail)
+        }
+    }
+
+    private func open(_ address: String) {
+        if let url = URL(string: address) { NSWorkspace.shared.open(url) }
     }
 
     private var usage: String {
         let settings = controller.settings.value
         if settings.trigger == .none {
-            return "Choose a dictation key in General, or give “Start or Stop Dictation” a shortcut there."
+            return "Choose a dictation key or record a shortcut under Settings above."
         }
         var text = "Hold \(settings.trigger.title), speak, and let go."
-        if settings.doubleTapHandsFree { text += " Tap it twice to talk hands-free, then tap once to insert." }
+        if settings.doubleTapHandsFree { text += " Press it twice to talk hands-free, then once to insert." }
         text += " Escape cancels."
-        if controller.isRunning, !controller.isKeyArmed { text += " The key is not active yet: allow Accessibility below." }
+        if controller.isRunning, !controller.isKeyArmed { text += " The key works once Accessibility is allowed." }
         return text
     }
 
     private var modelDetail: String {
         switch controller.modelState {
         case .needsDownload: "\(controller.settings.value.engine.title): download it once to dictate offline."
-        case .preparing(let fraction): "Getting the model ready: \(Int(fraction * 100))%. The first run also compiles it, which can take a few minutes."
+        case .preparing(let fraction): "Getting the model ready: \(Int(fraction * 100))%. The first time can take a few minutes."
         case .ready: controller.settings.value.engine.title
         case .failed(let reason): reason
         }
@@ -173,39 +199,13 @@ struct DictationHomeView: View {
     private var stats: some View {
         let _ = controller.historyRevision
         if let stats = try? controller.history?.stats(), stats.dictations > 0 {
-            Section("Your dictation") {
-                HStack {
-                    tile("\(stats.wordsThisWeek)", "words this week")
-                    tile("\(stats.words)", "words kept")
-                    tile("\(stats.wordsPerMinute)", "words a minute")
-                    tile("\(stats.minutesSaved) min", "saved over typing")
-                }
-                Button("Open history") { open(.history) }
+            Section("This Week") {
+                LabeledContent("Words dictated", value: stats.wordsThisWeek.formatted())
+                LabeledContent("Speaking speed", value: "\(stats.wordsPerMinute) words a minute")
+                LabeledContent("Time saved over typing", value: "\(stats.minutesSaved) minutes")
+                Button("Show History") { model.dictationSection = .history }
             }
         }
-    }
-
-    private func tile(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 4) {
-            Text(value).font(.title2.bold().monospacedDigit())
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func check(_ title: String, done: Bool, detail: String, @ViewBuilder fix: () -> some View) -> some View {
-        LabeledContent {
-            if !done { fix() }
-        } label: {
-            Label(title, systemImage: done ? "checkmark.circle.fill" : "circle.dashed")
-                .foregroundStyle(done ? Color.green : Color.primary)
-            Text(detail)
-        }
-    }
-
-    private func openPrivacy(_ anchor: String) {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!)
     }
 
     private func chooseFile() {
@@ -240,7 +240,7 @@ struct SpeechModelControl: View {
         case .ready:
             Label("Ready", systemImage: "checkmark").foregroundStyle(.green)
         case .failed:
-            Button("Try again") { controller.prepareModel() }.disabled(!controller.isRunning)
+            Button("Try Again") { controller.prepareModel() }.disabled(!controller.isRunning)
         }
     }
 }
@@ -271,14 +271,14 @@ struct MicrophonePicker: View {
     }
 }
 
-/// The choices, shared by the settings page and the menu bar panel.
+/// The microphones to choose from.
 struct MicrophoneOptions: View {
     let controller: DictationController
 
     var body: some View {
         let selected = controller.settings.value.microphoneID
-        Text("Automatic (newest connected)").tag(MicrophoneSelection.automatic)
-        Text("Follow the macOS input").tag(MicrophoneSelection.systemDefault)
+        Text("Automatic (Newest Connected)").tag(MicrophoneSelection.automatic)
+        Text("Same as macOS").tag(MicrophoneSelection.systemDefault)
         Divider()
         ForEach(controller.microphones.devices) { device in
             Label(device.kind == .virtual ? "\(device.name) (virtual)" : device.name, systemImage: device.kind.symbol)
@@ -286,49 +286,7 @@ struct MicrophoneOptions: View {
         }
         if selected != MicrophoneSelection.automatic, selected != MicrophoneSelection.systemDefault,
            !controller.microphones.devices.contains(where: { $0.id == selected }) {
-            Text("Chosen mic not connected (automatic for now)").tag(selected)
-        }
-    }
-}
-
-/// The microphone row in the menu bar panel: the device in use, and a menu of
-/// the others.
-struct PanelMicrophoneControl: View {
-    let controller: DictationController
-
-    var body: some View {
-        Menu {
-            Picker("Microphone", selection: Binding(
-                get: { controller.settings.value.microphoneID },
-                set: { controller.selectMicrophone($0) }
-            )) {
-                MicrophoneOptions(controller: controller)
-            }
-            .pickerStyle(.inline)
-        } label: {
-            Label(controller.activeMicrophone?.name ?? "Microphone", systemImage: controller.activeMicrophone?.kind.symbol ?? "mic")
-                .lineLimit(1)
-        }
-        .accessibilityLabel("Microphone")
-        .onAppear { controller.refreshMicrophones() }
-    }
-}
-
-/// The last few dictations in the menu bar panel; choosing one copies it.
-struct PanelRecentDictations: View {
-    let controller: DictationController
-
-    var body: some View {
-        let entries = controller.recentEntries()
-        Menu {
-            if entries.isEmpty { Text("Nothing dictated yet") }
-            ForEach(entries) { entry in
-                Button(entry.text.count > 60 ? String(entry.text.prefix(60)) + "…" : entry.text) {
-                    controller.copy(entry.text)
-                }
-            }
-        } label: {
-            Label("Copy a recent dictation", systemImage: "clock.arrow.circlepath")
+            Text("Chosen Microphone Not Connected").tag(selected)
         }
     }
 }
@@ -360,7 +318,7 @@ struct CloudEndpointFields: View {
         TextField("Model name", text: $endpoint.model)
         HStack {
             SecureField("API key", text: $key, prompt: Text(status ?? "Stored in your Keychain"))
-            Button("Save key") {
+            Button("Save Key") {
                 do {
                     try APIKeychain.save(key, for: endpoint.baseURL)
                     status = key.isEmpty ? "Key removed" : "Key saved"
@@ -379,24 +337,31 @@ struct CloudEndpointFields: View {
     }
 }
 
-// MARK: - General settings (embedded in the module page)
+// MARK: - Dictation key
 
-struct DictationBehaviorSettingsView: View {
+/// How dictation starts and where its text goes.
+struct DictationKeySection: View {
     let store: DictationSettingsStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Picker("Dictation key", selection: store.binding(\.trigger)) {
+        Section("Dictation Key") {
+            Picker("Key", selection: store.binding(\.trigger)) {
                 ForEach(TriggerKey.allCases) { Text($0.title).tag($0) }
             }
-            Toggle("Press the key twice for hands-free, once to finish", isOn: store.binding(\.doubleTapHandsFree))
-            Toggle("Start and stop sounds", isOn: store.binding(\.sounds))
-            Toggle("Fit spacing and capitals to the text around the cursor", isOn: store.binding(\.smartSpacing))
-            Picker("Insert text by", selection: store.binding(\.insertion)) {
+            Toggle("Press twice for hands-free", isOn: store.binding(\.doubleTapHandsFree))
+                .disabled(store.value.trigger == .none)
+            Toggle("Play start and stop sounds", isOn: store.binding(\.sounds))
+        }
+        Section("Inserting Text") {
+            Picker("Insert by", selection: store.binding(\.insertion)) {
                 ForEach(InsertionMethod.allCases) { Text($0.title).tag($0) }
             }
-            Toggle("Put the clipboard back after pasting", isOn: store.binding(\.restoreClipboard))
+            Toggle("Restore the clipboard after pasting", isOn: store.binding(\.restoreClipboard))
+            Toggle("Match spacing and capitals around the cursor", isOn: store.binding(\.smartSpacing))
+            Toggle(isOn: store.binding(\.pasteWhereYouAre)) {
+                Text("Insert where you are")
+                Text("If you move while dictating, the text goes to the field you are in. With no field, it is copied.")
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -44,6 +44,12 @@ mkdir -p "$APP_DIR/Contents/Frameworks"
 cp -R .build/release/llama.framework "$APP_DIR/Contents/Frameworks/"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP_DIR/Contents/MacOS/$APP_NAME" 2>/dev/null
 
+# SwiftPM records the minimum macOS as the SDK too, and macOS then draws the
+# app in that older style. Record the SDK it was really built with.
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+xcrun vtool -set-build-version macos 15.0 "$SDK_VERSION" -replace \
+  -output "$APP_DIR/Contents/MacOS/$APP_NAME" "$APP_DIR/Contents/MacOS/$APP_NAME"
+
 # Resource bundles of package dependencies (FluidAudio), when there are any.
 for bundle in .build/release/*.bundle; do
   [ -e "$bundle" ] || continue

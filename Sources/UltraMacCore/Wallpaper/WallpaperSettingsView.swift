@@ -26,67 +26,7 @@ struct WallpaperSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            desktopControls
-            Divider()
-            gallery
-            if let error = model.error {
-                Text(error)
-                    .foregroundStyle(.red)
-            }
-        }
-        .padding(.vertical, 6)
-        .task { model.loadImages() }
-        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) {
-            model.importImages($0)
-        }
-    }
-
-    private var gallery: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Picker("Wallpaper source", selection: $source) {
-                    ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .fixedSize()
-                Spacer()
-                Button {
-                    showingImporter = true
-                } label: {
-                    Label("Import Images…", systemImage: "plus")
-                }
-                .disabled(!model.isEnabled || model.isImporting)
-            }
-
-            let images = model.images.filter(source.includes)
-            if images.isEmpty {
-                Text(source == .macOS ? "No installed macOS images found." : "Import an image to add it to your library.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 80)
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 10)], spacing: 10) {
-                    ForEach(images) { image in
-                        Button {
-                            selectedID = image.id
-                        } label: {
-                            WallpaperTile(image: image, selected: selectedImage?.id == image.id)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selectedImage?.id == image.id ? .isSelected : [])
-                        .contextMenu {
-                            Button("Set Wallpaper") { model.apply(image) }
-                                .disabled(!model.isEnabled || model.isApplying)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var desktopControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        Section("Desktop") {
             Picker("Display layout", selection: Binding(get: { model.layout }, set: model.setLayout)) {
                 ForEach(WallpaperLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -100,32 +40,77 @@ struct WallpaperSettingsView: View {
                 Text("Every day").tag(1440)
             }
             if model.rotationMinutes > 0 {
-                Toggle("Shuffle slideshow", isOn: Binding(get: { model.shuffle }, set: model.setShuffle))
+                Toggle("Shuffle", isOn: Binding(get: { model.shuffle }, set: model.setShuffle))
             }
+        }
+        .disabled(!model.isEnabled)
+
+        Section("Library") {
             HStack {
-                HStack(spacing: 4) {
-                    Button { model.stepWallpaper(by: -1) } label: {
-                        Label("Previous Wallpaper", systemImage: "backward.end")
-                            .labelStyle(.iconOnly)
-                    }
-                    .help("Previous wallpaper")
-                    Button { model.stepWallpaper(by: 1) } label: {
-                        Label("Next Wallpaper", systemImage: "forward.end")
-                            .labelStyle(.iconOnly)
-                    }
-                    .help("Next wallpaper")
+                Picker("Show", selection: $source) {
+                    ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                .disabled(model.images.isEmpty || model.isApplying)
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .fixedSize()
+                Spacer()
+                Button("Import Images…") { showingImporter = true }
+                    .disabled(!model.isEnabled || model.isImporting)
+            }
+            gallery
+            HStack {
+                Button { model.stepWallpaper(by: -1) } label: {
+                    Label("Previous Wallpaper", systemImage: "chevron.backward").labelStyle(.iconOnly)
+                }
+                .help("Previous wallpaper")
+                Button { model.stepWallpaper(by: 1) } label: {
+                    Label("Next Wallpaper", systemImage: "chevron.forward").labelStyle(.iconOnly)
+                }
+                .help("Next wallpaper")
                 Spacer()
                 if model.isApplying { ProgressView().controlSize(.small) }
                 Button("Set Wallpaper") {
                     if let selectedImage { model.apply(selectedImage) }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(selectedImage == nil || model.isApplying)
+                .disabled(selectedImage == nil)
+            }
+            .disabled(!model.isEnabled || model.isApplying || model.images.isEmpty)
+            if let error = model.error {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
             }
         }
-        .disabled(!model.isEnabled)
+        .task { model.loadImages() }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) {
+            model.importImages($0)
+        }
+    }
+
+    @ViewBuilder
+    private var gallery: some View {
+        let images = model.images.filter(source.includes)
+        if images.isEmpty {
+            Text(source == .macOS ? "No macOS wallpapers were found." : "Import an image to add it here.")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 80)
+        } else {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 10)], spacing: 10) {
+                ForEach(images) { image in
+                    Button {
+                        selectedID = image.id
+                    } label: {
+                        WallpaperTile(image: image, selected: selectedImage?.id == image.id)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(image.name)
+                    .accessibilityAddTraits(selectedImage?.id == image.id ? .isSelected : [])
+                    .contextMenu {
+                        Button("Set Wallpaper") { model.apply(image) }
+                            .disabled(!model.isEnabled || model.isApplying)
+                    }
+                }
+            }
+        }
     }
 }
 

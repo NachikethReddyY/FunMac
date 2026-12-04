@@ -15,32 +15,47 @@ struct ClipboardPopupView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            TextField("Search clipboard", text: $query)
+            TextField("Search Clipboard", text: $query)
                 .textFieldStyle(.roundedBorder)
                 .focused($searchFocused)
                 .onSubmit(pasteSelected)
                 .onChange(of: query) { reload(resetSelection: true) }
 
             if items.isEmpty {
-                Text(query.isEmpty ? "Nothing copied yet" : "No matches")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Group {
+                    if query.isEmpty {
+                        ContentUnavailableView("Nothing Copied Yet", systemImage: "doc.on.clipboard")
+                    } else {
+                        ContentUnavailableView.search(text: query)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            row(item, isSelected: index == selection.index)
-                                .onTapGesture {
-                                    selection.select(index: index)
-                                    pasteSelected()
-                                }
+                ScrollViewReader { scroller in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                                row(item, isSelected: index == selection.index)
+                                    .onTapGesture {
+                                        selection.select(index: index)
+                                        pasteSelected()
+                                    }
+                                    .accessibilityAddTraits(index == selection.index ? [.isButton, .isSelected] : .isButton)
+                                    .accessibilityAction {
+                                        selection.select(index: index)
+                                        pasteSelected()
+                                    }
+                            }
                         }
+                    }
+                    .onChange(of: selection.index) {
+                        if items.indices.contains(selection.index) { scroller.scrollTo(items[selection.index].id) }
                     }
                 }
             }
 
-            Text("↑↓ move · ⏎ paste · ⌘⌫ delete · esc close")
-                .font(.caption)
+            Text("Return to paste · ⌘⌫ to delete · Esc to close")
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
         .padding(12)
@@ -72,22 +87,29 @@ struct ClipboardPopupView: View {
         HStack(spacing: 8) {
             Image(systemName: icon(for: item.kind))
                 .frame(width: 16)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                .accessibilityHidden(true)
             Text(preview(item))
                 .lineLimit(2)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
             if item.pinned {
                 Image(systemName: "pin.fill")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                    .accessibilityLabel("Pinned")
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isSelected ? Color.accentColor.opacity(0.25) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+        .foregroundStyle(isSelected ? Color.white : Color.primary)
+        .background(
+            isSelected ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 6)
+        )
         .contentShape(Rectangle())
         .contextMenu {
+            Button("Paste") { paste(item) }
             Button(item.pinned ? "Unpin" : "Pin") { togglePin(item) }
             Button("Delete", role: .destructive) { delete(item) }
         }

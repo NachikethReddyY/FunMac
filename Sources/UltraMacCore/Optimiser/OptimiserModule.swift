@@ -17,7 +17,7 @@ public final class OptimiserModule: FunModule {
     public init() {}
 
     public var settingsView: AnyView? {
-        AnyView(OptimiserRulesView(service: OptimiserService.shared))
+        AnyView(OptimiserSettingsView(service: OptimiserService.shared))
     }
 
     public func start(context: ActionContext) {

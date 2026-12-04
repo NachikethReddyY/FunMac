@@ -26,7 +26,7 @@ public struct ShortcutRecorderView: View {
     public var body: some View {
         VStack(alignment: .trailing, spacing: 2) {
             ShortcutCaptureField(combo: combo, hyper: hyper, onRecord: onRecord)
-                .frame(width: 120, height: 24)
+                .frame(width: 130, height: 24)
                 .help("Click, then press a shortcut. Esc cancels.")
             if let conflictOwner {
                 Text("In use by \(conflictOwner)")
@@ -77,6 +77,22 @@ final class ShortcutCaptureNSView: NSView {
     }
 
     override var acceptsFirstResponder: Bool { true }
+    override var canBecomeKeyView: Bool { true }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+    }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityLabel() -> String? { "Record shortcut" }
+    override func accessibilityValue() -> Any? {
+        combo.map { HyperChord.label(ShortcutCapture.displayString(for: $0), settings: hyper) } ?? "None"
+    }
+    override func accessibilityPerformPress() -> Bool {
+        isRecording = true
+        return window?.makeFirstResponder(self) ?? false
+    }
 
     override func mouseDown(with event: NSEvent) {
         isRecording = true
@@ -85,7 +101,12 @@ final class ShortcutCaptureNSView: NSView {
 
     override func keyDown(with event: NSEvent) {
         guard isRecording else {
-            super.keyDown(with: event)
+            // Space or Return on the focused field starts recording.
+            if event.keyCode == 49 || event.keyCode == 36 {
+                isRecording = true
+            } else {
+                super.keyDown(with: event)
+            }
             return
         }
         let flags = event.modifierFlags
@@ -127,17 +148,17 @@ final class ShortcutCaptureNSView: NSView {
             text = hint
             color = .systemRed
         } else if isRecording {
-            text = "Press shortcut…"
+            text = "Type Shortcut…"
             color = .secondaryLabelColor
         } else if let combo {
             text = HyperChord.label(ShortcutCapture.displayString(for: combo), settings: hyper)
             color = .labelColor
         } else {
-            text = "None"
+            text = "Record Shortcut"
             color = .secondaryLabelColor
         }
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular),
+            .font: NSFont.systemFont(ofSize: NSFont.systemFontSize(for: .regular)),
             .foregroundColor: color,
         ]
         let size = text.size(withAttributes: attributes)

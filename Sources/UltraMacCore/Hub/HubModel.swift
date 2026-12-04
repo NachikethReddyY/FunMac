@@ -55,6 +55,8 @@ public final class HubModel {
         public let id: String
         public let title: String
         public let symbol: String
+        /// Another way to run it, shown under the title.
+        public let hint: String?
         /// Override if set, otherwise the action's default; `nil` = unbound.
         public let effectiveShortcut: KeyCombo?
         /// Whether the hub currently holds a registered hotkey for this action.
@@ -69,6 +71,7 @@ public final class HubModel {
             id: String,
             title: String,
             symbol: String,
+            hint: String? = nil,
             effectiveShortcut: KeyCombo?,
             isBound: Bool,
             conflictOwner: String?,
@@ -77,6 +80,7 @@ public final class HubModel {
             self.id = id
             self.title = title
             self.symbol = symbol
+            self.hint = hint
             self.effectiveShortcut = effectiveShortcut
             self.isBound = isBound
             self.conflictOwner = conflictOwner
@@ -388,6 +392,7 @@ public final class HubModel {
                         id: action.id,
                         title: action.title,
                         symbol: action.symbol,
+                        hint: action.hint,
                         effectiveShortcut: shortcutStore.effectiveShortcut(
                             actionID: action.id, default: action.defaultShortcut
                         ),

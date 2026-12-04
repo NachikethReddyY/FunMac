@@ -6,7 +6,7 @@ import IOKit.hid
 import ServiceManagement
 import SwiftUI
 
-/// Permissions the optimiser and its related features rely on.
+/// The macOS permissions the app's features rely on.
 public enum PermissionKind: String, CaseIterable, Sendable, Hashable {
     case fullDiskAccess
     case microphone
@@ -26,14 +26,42 @@ public enum PermissionKind: String, CaseIterable, Sendable, Hashable {
         }
     }
 
+    /// The button that asks for it, or opens where it is switched on.
+    var requestTitle: String {
+        switch self {
+        case .microphone, .accessibility, .screenRecording, .inputMonitoring: "Allow…"
+        case .fullDiskAccess, .loginItem: "Open System Settings…"
+        }
+    }
+
+    /// Asks macOS, which also adds the app to the list in System Settings, and
+    /// opens that list. Called only when the user asks.
+    @MainActor
+    func request() {
+        switch self {
+        case .microphone where AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined:
+            Task { _ = await AVCaptureDevice.requestAccess(for: .audio) }
+            return
+        case .accessibility:
+            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        case .screenRecording:
+            _ = CGRequestScreenCaptureAccess()
+        case .inputMonitoring:
+            _ = CGRequestListenEventAccess()
+        case .microphone, .fullDiskAccess, .loginItem:
+            break
+        }
+        NSWorkspace.shared.open(settingsURL)
+    }
+
     public var reason: String {
         switch self {
-        case .fullDiskAccess: "Needed to watch folders such as Downloads, Documents and Desktop."
-        case .microphone: "Needed for Dictation."
-        case .accessibility: "Needed for Poke, Presentation Mode and Dictation."
-        case .screenRecording: "Needed to take screenshots."
-        case .inputMonitoring: "Needed for the Hyper Key."
-        case .loginItem: "Needed to start at login."
+        case .fullDiskAccess: "Lets Optimiser watch folders such as Downloads and Desktop."
+        case .microphone: "Lets Dictation hear you."
+        case .accessibility: "Lets Dictation type into other apps, and Presentation Mode take clicks."
+        case .screenRecording: "Lets Screenshots, Lid Fold and Words on Screen see the screen."
+        case .inputMonitoring: "Lets Hyper Key notice the key you chose."
+        case .loginItem: "Lets Ultra Mac open when you log in."
         }
     }
 
@@ -89,68 +117,5 @@ public struct SystemPermissionChecker: PermissionChecking {
         case .loginItem:
             return SMAppService.mainApp.status == .enabled
         }
-    }
-}
-
-/// Every permission with a text status pill, its purpose, and two actions.
-public struct PermissionsPanelView: View {
-    private let checker: any PermissionChecking
-    @State private var grants: [PermissionKind: Bool] = [:]
-
-    public init(checker: any PermissionChecking) {
-        self.checker = checker
-    }
-
-    public var body: some View {
-        List(PermissionKind.allCases, id: \.self) { kind in
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(kind.title)
-                        .font(.headline)
-                    Spacer(minLength: 8)
-                    statusPill(granted: isGranted(kind))
-                }
-                Text(kind.reason)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    Button("Open Settings") {
-                        NSWorkspace.shared.open(kind.settingsURL)
-                    }
-                    .buttonStyle(.bordered)
-                    Button("Check again", action: refresh)
-                        .buttonStyle(.bordered)
-                }
-            }
-            .padding(.vertical, 4)
-            .accessibilityElement(children: .contain)
-        }
-        .navigationTitle("Permissions")
-        .onAppear(perform: refresh)
-    }
-
-    private func isGranted(_ kind: PermissionKind) -> Bool {
-        grants[kind] ?? checker.isGranted(kind)
-    }
-
-    private func refresh() {
-        var next: [PermissionKind: Bool] = [:]
-        for kind in PermissionKind.allCases {
-            next[kind] = checker.isGranted(kind)
-        }
-        grants = next
-    }
-
-    private func statusPill(granted: Bool) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: granted ? "checkmark.circle.fill" : "xmark.circle.fill")
-            Text(granted ? "Granted" : "Not granted")
-        }
-        .font(.caption.weight(.semibold))
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(.quaternary, in: Capsule())
-        .foregroundStyle(granted ? Color.green : Color.orange)
-        .accessibilityLabel(granted ? "Granted" : "Not granted")
     }
 }

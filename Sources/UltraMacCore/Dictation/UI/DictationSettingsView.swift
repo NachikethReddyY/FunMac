@@ -2,23 +2,57 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Transcription, dictionary and cleanup on one page. Every row is a name, a
-/// line saying what it does, and its control.
+/// Everything that changes how dictation listens and writes.
 struct DictationSettingsView: View {
+    let model: LauncherModel
     let controller: DictationController
 
     private var store: DictationSettingsStore { controller.settings }
 
     var body: some View {
         Form {
+            DictationKeySection(store: store)
             TranscriptionSection(controller: controller)
-            DictionarySection(store: store)
-            CleanupSection(controller: controller)
             OutputSection(store: store)
             WhileDictatingSection(store: store)
+            HistorySettingsSection(controller: controller)
+            if let row = model.row(DictationModule.moduleID) {
+                ShortcutsSection(model: model, row: row)
+                RemoveFeatureSection(model: model, row: row)
+            }
         }
         .formStyle(.grouped)
         .onAppear { controller.refreshModelState() }
+    }
+}
+
+struct HistorySettingsSection: View {
+    let controller: DictationController
+
+    var body: some View {
+        Section {
+            Toggle("Save history", isOn: controller.settings.binding(\.saveHistory))
+            Picker("Keep for", selection: controller.settings.binding(\.historyDays)) {
+                Text("1 day").tag(1)
+                Text("3 days").tag(3)
+                Text("1 week").tag(7)
+                Text("30 days").tag(30)
+                Text("1 year").tag(365)
+                Text("Until deleted").tag(0)
+            }
+            LabeledContent("All history") {
+                Button("Delete…", role: .destructive, action: deleteAll)
+            }
+        } header: {
+            Text("History")
+        } footer: {
+            Text("Stored on this Mac. Audio is saved only when a dictation fails, and deleted once retried or after this period. Starred entries are kept.")
+        }
+    }
+
+    private func deleteAll() {
+        guard Confirm.destructive("Delete all dictation history?", "You can’t undo this.", action: "Delete") else { return }
+        controller.deleteHistory()
     }
 }
 
@@ -55,11 +89,11 @@ struct TranscriptionSection: View {
         Section("Transcription") {
             Picker(selection: store.binding(\.engine)) {
                 Text("This Mac · Parakeet v3").tag(SpeechEngineKind.parakeetV3)
-                Text("This Mac · Parakeet v2, English").tag(SpeechEngineKind.parakeetV2)
+                Text("This Mac · Parakeet v2 (English)").tag(SpeechEngineKind.parakeetV2)
                 Text("This Mac · Apple Speech").tag(SpeechEngineKind.apple)
-                Text("Cloud or local server").tag(SpeechEngineKind.cloud)
+                Text("Cloud or Local Server").tag(SpeechEngineKind.cloud)
             } label: {
-                SettingLabel("Transcribe with", "Where your speech is turned into text.")
+                Text("Transcribe with")
             }
             if settings.engine.isParakeet {
                 LabeledContent {
@@ -86,16 +120,16 @@ struct TranscriptionSection: View {
             Picker(selection: store.binding(\.noiseRemoval)) {
                 ForEach(NoiseRemovalLevel.allCases) { Text($0.title).tag($0) }
             } label: {
-                SettingLabel("Remove background noise", "LocalVQE filters the recording on this Mac. Parakeet handles noise well on its own, and strong filtering can make it worse.")
+                SettingLabel("Noise removal", "Filters the recording on this Mac. Strong filtering can reduce accuracy.")
             }
             Toggle(isOn: store.binding(\.voiceDetection)) {
                 SettingLabel("Silence filtering", settings.engine == .apple
                     ? "Apple Speech handles silence itself."
-                    : "Trims silence and ignores recordings where nobody spoke.")
+                    : "Trims silence and ignores recordings without speech.")
             }
             .disabled(settings.engine == .apple)
             Toggle(isOn: store.binding(\.removeFillers)) {
-                SettingLabel("Remove filler words", "Takes out “um”, “uh” and doubled words.")
+                SettingLabel("Remove filler words", "Such as “um”, “uh” and doubled words.")
             }
             Toggle(isOn: Binding(
                 get: { store.value.wordsOnScreen },
@@ -104,9 +138,9 @@ struct TranscriptionSection: View {
                     store.value.wordsOnScreen = on
                 }
             )) {
-                SettingLabel("Words on screen", settings.wordsOnScreen && !ScreenCapturer.hasPermission
-                    ? "Allow Screen Recording in System Settings for this to work."
-                    : "Reads names in the front window as spelling hints. The picture is never saved.")
+                SettingLabel("Use words on screen", settings.wordsOnScreen && !ScreenCapturer.hasPermission
+                    ? "Allow Screen Recording for this to work."
+                    : "Reads names in the front window as spelling hints. No picture is saved.")
             }
         }
     }
@@ -121,181 +155,29 @@ struct TranscriptionSection: View {
     }
 }
 
-struct DictionarySection: View {
-    let store: DictationSettingsStore
-
-    @State private var words = ""
-    @State private var selected: UUID?
-    @State private var alias = ""
-    @State private var trigger = ""
-    @State private var expansion = ""
-    @State private var status: String?
-
-    var body: some View {
-        let settings = store.value
-        Section("Dictionary") {
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your dictionary")
-                    Text("Names and terms to spell your way, saved on this Mac.").font(.caption).foregroundStyle(.secondary)
-                }
-                HStack {
-                    TextField("Add words", text: $words, prompt: Text("Add words, separated by commas"))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit(add)
-                    Button("Add", action: add).disabled(words.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-                if !settings.dictionary.isEmpty {
-                    FlowLayout(spacing: 6) {
-                        ForEach(settings.dictionary) { entry in chip(entry) }
-                    }
-                }
-                if let entry = settings.dictionary.first(where: { $0.id == selected }) {
-                    HStack {
-                        TextField("Often heard as", text: $alias, prompt: Text("How “\(entry.term)” gets misheard, separated by commas"))
-                            .labelsHidden()
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit { saveAliases(entry.id) }
-                        Button("Save") { saveAliases(entry.id) }
-                    }
-                }
-            }
-            Toggle(isOn: store.binding(\.learnCorrections)) {
-                SettingLabel("Learn from my corrections", "Fix a misspelled word after dictating and it is suggested here. Read on this Mac only.")
-            }
-            Toggle(isOn: store.binding(\.autoAddCorrections)) {
-                SettingLabel("Add automatically", "As soon as you fix a name or term. A pill says so, with Undo.")
-            }
-            .disabled(!settings.learnCorrections)
-            ForEach(settings.suggestions) { suggestion in
-                LabeledContent {
-                    Button("Add") { store.value.accept(suggestion.id) }
-                    Button("Dismiss") { store.value.dismiss(suggestion.id) }
-                } label: {
-                    SettingLabel(suggestion.correction.corrected, "You changed “\(suggestion.correction.heard)”\(suggestion.count > 1 ? " \(suggestion.count) times" : "")")
-                }
-            }
-            LabeledContent {
-                Button("Import…", action: importFile)
-                Button("Export…", action: exportFile).disabled(settings.dictionary.isEmpty)
-            } label: {
-                SettingLabel("Vocabulary files", status ?? "A CSV with a word per row and, optionally, how it gets misheard.")
-            }
-            DisclosureGroup("Snippets (\(settings.snippets.count))") {
-                ForEach(settings.snippets) { snippet in
-                    LabeledContent {
-                        Button("Remove") { store.value.snippets.removeAll { $0.id == snippet.id } }
-                    } label: {
-                        SettingLabel("“\(snippet.trigger)”", snippet.expansion)
-                    }
-                }
-                TextField("When you say", text: $trigger, prompt: Text("my calendar link"))
-                TextField("Type this", text: $expansion, axis: .vertical).lineLimit(1...6)
-                Button("Add snippet") {
-                    store.value.snippets.append(Snippet(trigger: trigger.trimmingCharacters(in: .whitespaces), expansion: expansion))
-                    trigger = ""
-                    expansion = ""
-                }
-                .disabled(trigger.trimmingCharacters(in: .whitespaces).isEmpty || expansion.isEmpty)
-            }
-        }
-    }
-
-    private func chip(_ entry: VocabularyEntry) -> some View {
-        HStack(spacing: 5) {
-            Button(entry.term) {
-                selected = selected == entry.id ? nil : entry.id
-                alias = entry.soundsLike.joined(separator: ", ")
-            }
-            .buttonStyle(.plain)
-            .help(entry.soundsLike.isEmpty ? "Add how it gets misheard" : "Also heard as: \(entry.soundsLike.joined(separator: ", "))")
-            Button {
-                store.value.dictionary.removeAll { $0.id == entry.id }
-            } label: {
-                Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .accessibilityLabel("Remove \(entry.term)")
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(selected == entry.id ? AnyShapeStyle(Color.accentColor.opacity(0.3)) : AnyShapeStyle(.quaternary), in: Capsule())
-    }
-
-    private func add() {
-        for word in words.split(separator: ",") { store.value.addToDictionary(String(word)) }
-        words = ""
-    }
-
-    private func saveAliases(_ id: UUID) {
-        if let index = store.value.dictionary.firstIndex(where: { $0.id == id }) {
-            store.value.dictionary[index].soundsLike = alias.split(separator: ",")
-                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        }
-        selected = nil
-    }
-
-    private func exportFile() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "vocabulary.csv"
-        panel.allowedContentTypes = [.commaSeparatedText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try VocabularyCSV.export(store.value.dictionary).write(to: url, atomically: true, encoding: .utf8)
-            status = "Exported \(store.value.dictionary.count) words."
-        } catch {
-            status = error.localizedDescription
-        }
-    }
-
-    private func importFile() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.commaSeparatedText, .plainText, .json]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            let entries = url.pathExtension.lowercased() == "json"
-                ? try JSONDecoder().decode([VocabularyEntry].self, from: Data(text.utf8))
-                : VocabularyCSV.entries(from: text)
-            guard !entries.isEmpty else { throw DictationError("No words were found in that file.") }
-            var settings = store.value
-            for entry in entries {
-                settings.addToDictionary(entry.term)
-                for alias in entry.soundsLike { settings.addToDictionary(entry.term, heardAs: alias) }
-            }
-            store.value = settings
-            status = "Imported \(entries.count) words."
-        } catch {
-            status = error.localizedDescription
-        }
-    }
-}
-
 struct WhileDictatingSection: View {
     let store: DictationSettingsStore
 
     var body: some View {
         let settings = store.value
-        Section("While you dictate") {
+        Section("While Dictating") {
             Picker(selection: store.binding(\.otherAudio)) {
                 ForEach(OtherAudio.allCases) { Text($0.title).tag($0) }
             } label: {
                 SettingLabel("Other audio", settings.otherAudio == .pause
-                    ? "Pauses music and videos and resumes what it paused. Music and Spotify ask for permission once."
-                    : "What happens to sound already playing.")
+                    ? "Pauses music and video, then resumes what it paused."
+                    : "Sound that is already playing.")
             }
             if settings.otherAudio == .lower {
                 LabeledContent {
                     Slider(value: store.binding(\.otherAudioLevel), in: 0...0.9, step: 0.05).frame(width: 200)
                     Text("\(Int((settings.otherAudioLevel * 100).rounded()))%").monospacedDigit().frame(width: 42, alignment: .trailing)
                 } label: {
-                    SettingLabel("Volume while dictating", "A share of the current volume. 0% is silent.")
+                    SettingLabel("Volume while dictating", "Compared with the current volume.")
                 }
             }
             Toggle(isOn: store.binding(\.stopPhraseEnabled)) {
-                SettingLabel("Stop phrase", "Say it at the end of hands-free dictation to finish and type. The phrase itself is left out.")
+                SettingLabel("Stop phrase", "Say it to finish hands-free dictation. It is left out of the text.")
             }
             if settings.stopPhraseEnabled {
                 TextField("Phrase", text: store.binding(\.stopPhrase), prompt: Text(StopPhrase.standard))
@@ -307,18 +189,18 @@ struct WhileDictatingSection: View {
                 Text("3 minutes").tag(180)
                 Text("10 minutes").tag(600)
             } label: {
-                SettingLabel("Keep mic open after dictating", "The next dictation starts with no wait. macOS shows the microphone dot, and a Bluetooth headset stays in call quality.")
+                SettingLabel("Keep microphone open", "The next dictation starts without waiting. macOS shows the microphone indicator.")
             }
             Picker(selection: store.binding(\.indicator)) {
                 ForEach(IndicatorPlacement.allCases) { Text($0.title).tag($0) }
             } label: {
-                SettingLabel("Recording indicator", "Where the pill appears.")
+                Text("Recording indicator")
             }
             Toggle(isOn: store.binding(\.confirmLongCancel)) {
-                SettingLabel("Confirm long cancels", "After 10 seconds of recording, Escape has to be pressed twice.")
+                SettingLabel("Confirm before discarding", "After 10 seconds of recording, press Escape twice.")
             }
             Toggle(isOn: store.binding(\.failureNotices)) {
-                SettingLabel("Failure notices", "Says why when cleanup fails and the basic text is typed instead.")
+                SettingLabel("Show cleanup problems", "Says why when cleanup fails and basic text is inserted.")
             }
         }
     }
@@ -330,19 +212,16 @@ struct OutputSection: View {
     var body: some View {
         Section("Output") {
             Toggle(isOn: store.binding(\.spokenSymbols)) {
-                SettingLabel("Spoken symbols", "“hashtag”, “colon”, “forward slash”, “backslash”, “underscore”, and addresses such as “github dot com slash docs”.")
+                SettingLabel("Spoken symbols", "“hashtag”, “colon”, “forward slash”, and addresses such as “github dot com”.")
             }
             Toggle(isOn: store.binding(\.spokenCommands)) {
-                SettingLabel("Spoken formatting", "“New line”, “new paragraph”, “open quote … close quote” and “scratch that”.")
+                SettingLabel("Spoken formatting", "“New line”, “new paragraph”, “open quote” and “scratch that”.")
             }
             Toggle(isOn: store.binding(\.fixMisheard)) {
-                SettingLabel("Fix misheard words", "Apple Intelligence corrects clearly misheard words, using the window title and the text before the cursor. On this Mac only.")
+                SettingLabel("Fix misheard words", "Apple Intelligence uses the window title and nearby text, on this Mac only.")
             }
             Toggle(isOn: store.binding(\.neutralVoice)) {
-                SettingLabel("Neutral voice", "Rewrites into calm, plain wording. Every dictation goes through the model.")
-            }
-            Toggle(isOn: store.binding(\.pasteWhereYouAre)) {
-                SettingLabel("Paste where you are", "If you move while dictating, types into the field you are in when it is ready. Otherwise it is copied.")
+                SettingLabel("Neutral voice", "Rewrites into calm, plain wording.")
             }
         }
     }
@@ -360,17 +239,17 @@ struct CleanupSection: View {
                 get: { store.value.cleanup != .off },
                 set: { store.value.cleanup = $0 ? .s1Apple : .off }
             )) {
-                SettingLabel("Clean up transcripts", "Fixes punctuation, self-corrections and layout. A cleanup model gets the text, never the audio.")
+                SettingLabel("Clean up dictation", "Fixes punctuation, self-corrections and layout. The model gets text, never audio.")
             }
             if settings.cleanup != .off {
                 Picker(selection: store.binding(\.cleanup)) {
-                    Text("This Mac · S1-mini, then Apple Intelligence").tag(CleanupKind.s1Apple)
-                    Text("This Mac · Apple Intelligence").tag(CleanupKind.apple)
-                    Text("This Mac · S1-mini by Superwhisper").tag(CleanupKind.s1mini)
-                    Text("Cloud or local server").tag(CleanupKind.cloud)
-                    Text("Basic rules, no model").tag(CleanupKind.rules)
+                    Text("S1-mini, then Apple Intelligence").tag(CleanupKind.s1Apple)
+                    Text("Apple Intelligence").tag(CleanupKind.apple)
+                    Text("S1-mini by Superwhisper").tag(CleanupKind.s1mini)
+                    Text("Cloud or Local Server").tag(CleanupKind.cloud)
+                    Text("Basic Rules Only").tag(CleanupKind.rules)
                 } label: {
-                    SettingLabel("Clean up with", detail)
+                    SettingLabel("Model", detail)
                 }
                 if settings.cleanup.usesS1 {
                     S1ModelRow(controller: controller)
@@ -379,10 +258,10 @@ struct CleanupSection: View {
                     CloudEndpointFields(endpoint: store.binding(\.cloudCleanup))
                 }
                 Toggle(isOn: store.binding(\.skipCleanSentences)) {
-                    SettingLabel("Skip clean sentences", "Types a short sentence at once when there is nothing to fix.")
+                    SettingLabel("Skip clean sentences", "Inserts a short sentence at once when nothing needs fixing.")
                 }
                 Toggle(isOn: store.binding(\.numbersAsDigits)) {
-                    SettingLabel("Numbers as digits", "Can over-convert, such as “1 of the best”.")
+                    SettingLabel("Write numbers as digits", "Can convert too much, such as “1 of the best”.")
                 }
             }
         }
@@ -409,7 +288,7 @@ struct S1ModelRow: View {
             case .needsDownload: Button("Download") { controller.downloadS1() }
             case .preparing(let fraction): ProgressView(value: fraction).frame(width: 110)
             case .ready: Label("Ready", systemImage: "checkmark").foregroundStyle(.green)
-            case .failed: Button("Try again") { controller.downloadS1() }
+            case .failed: Button("Try Again") { controller.downloadS1() }
             }
         } label: {
             SettingLabel(S1Mini.displayName, state)
@@ -423,38 +302,5 @@ struct S1ModelRow: View {
         case .ready: "Downloaded. Runs on this Mac."
         case .failed(let reason): reason
         }
-    }
-}
-
-/// Lays children out left to right, wrapping to new lines.
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        arrange(subviews, width: proposal.width ?? .infinity).size
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (view, origin) in zip(subviews, arrange(subviews, width: bounds.width).origins) {
-            view.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
-        }
-    }
-
-    private func arrange(_ subviews: Subviews, width: CGFloat) -> (origins: [CGPoint], size: CGSize) {
-        var origins: [CGPoint] = []
-        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width {
-                x = 0
-                y += line + spacing
-                line = 0
-            }
-            origins.append(CGPoint(x: x, y: y))
-            x += size.width + spacing
-            widest = max(widest, x - spacing)
-            line = max(line, size.height)
-        }
-        return (origins, CGSize(width: widest, height: y + line))
     }
 }

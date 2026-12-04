@@ -1,8 +1,10 @@
 # Ultra Mac
 
 One menu bar icon that is a hub for lots of small, fun Mac mini-apps.
-Click the icon for a quick panel; expand it into a full desktop-style
-window where the mini-apps live. Install only the ones you want.
+Click the icon for a menu of their commands; **Open Ultra Mac** shows the
+window where you set them up, and **Settings…** (⌘,) holds login, menu bar
+and permission settings. Install only the features you want. The interface
+follows Apple's [Human Interface Guidelines](docs/INTERFACE.md).
 
 ## Build and run
 
@@ -21,13 +23,13 @@ again.
 
 Install and enable **Dictation** from **Features** to type by voice: hold
 **fn/🌐**, speak, and let go, or press it twice to talk hands-free. Speech is recognised on the Mac (Parakeet or Apple
-speech), cleaned up by Apple Intelligence, and styled per app. The Dictation
-page has a setup checklist; set **Press 🌐 key to → Do Nothing** in Keyboard
-settings. See [docs/DICTATION.md](docs/DICTATION.md).
+speech), cleaned up by Apple Intelligence, and styled per app. Dictation's
+Overview lists anything still to set up; set **Press 🌐 key to → Do
+Nothing** in Keyboard settings. See [docs/DICTATION.md](docs/DICTATION.md).
 
-Enable Poke in the menu bar panel. Press **⌃⌥P** to toggle the pointer
-overlay or **⌃⌥T** to toggle Presentation Mode. To change Poke settings,
-expand the panel and select Poke in the sidebar.
+Turn on Poke from the menu bar's **Features** menu. Press **⌃⌥P** to toggle
+the pointer overlay or **⌃⌥T** to toggle Presentation Mode. To change Poke
+settings, open Ultra Mac and select Poke in the sidebar.
 
 Install and enable **Wallpaper** from **Features** to browse installed macOS
 still images and import your own. Choose Fill, Fit, or Span across connected
@@ -45,6 +47,9 @@ normal viewing angle on the Lid Fold page.
 | Poke | None |
 | Presentation Mode | Accessibility |
 | Lid Fold | Screen Recording |
+
+Nothing is asked for at launch. **Settings → Permissions** shows each one
+and asks when you press its button.
 
 To use Presentation Mode, allow Ultra Mac in **System Settings → Privacy &
 Security → Accessibility**. Share your entire screen instead of a single

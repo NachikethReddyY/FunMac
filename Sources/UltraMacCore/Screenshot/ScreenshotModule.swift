@@ -39,12 +39,12 @@ public final class ScreenshotModule: FunModule {
             action("screenshot.scroll", "Capture Scrolling Area", keyCode: 26) { [weak self] _ in
                 self?.startOverlay(.region, purpose: .scroll)
             },
-            action("screenshot.cutout", "Capture a Cut-out", keyCode: 28) { [weak self] _ in
+            action("screenshot.cutout", "Capture Cut-Out", keyCode: 28) { [weak self] _ in
                 self?.startOverlay(.region, purpose: .cutOut)
             },
             FunAction(
                 id: "screenshot.line",
-                title: "Show or Hide the Line",
+                title: "Show or Hide Clothesline",
                 symbol: "party.popper",
                 defaultShortcut: KeyCombo(keyCode: 9, modifiers: UInt32(controlKey | optionKey))
             ) { [weak self] _ in
@@ -94,7 +94,7 @@ public final class ScreenshotModule: FunModule {
 
 
     public var settingsView: AnyView? {
-        AnyView(VStack(alignment: .leading, spacing: 18) {
+        AnyView(Group {
             ScreenshotSettingsView(onFolderChange: { [weak self] in self?.line.restartWatcher() })
             ClotheslineSettingsView()
         })

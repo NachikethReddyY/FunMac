@@ -8,19 +8,18 @@ struct OptimiserRulesView: View {
     let service: OptimiserService
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if service.settings.rules.isEmpty {
-                Text("No folders yet. Add one and the optimiser will watch it for new images.")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(service.settings.rules) { rule in
-                FolderRuleSection(service: service, rule: rule)
-            }
-            Button {
-                addFolder()
+        ForEach(service.settings.rules) { rule in
+            FolderRuleSection(service: service, rule: rule)
+        }
+        Section {
+            LabeledContent {
+                Button("Add Folder…", action: addFolder)
             } label: {
-                Label("Add folder…", systemImage: "folder.badge.plus")
+                Text(service.settings.rules.isEmpty ? "No folders yet" : "Watch another folder")
+                Text("New images that land in a watched folder are optimised.")
             }
+        } header: {
+            if service.settings.rules.isEmpty { Text("Folders") }
         }
     }
 
@@ -46,66 +45,70 @@ private struct FolderRuleSection: View {
     private static let kindChoices: [ImageKind] = [.png, .jpeg, .heic, .tiff, .gif, .webp, .bmp, .avif]
 
     var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Toggle("Watch this folder", isOn: binding { $0.isEnabled = $1 }(rule.isEnabled))
-                    Spacer()
-                    Button("Process existing") { service.processExisting(ruleID: rule.id) }
-                        .help("Optimise every file already in this folder, using the automations below")
-                    Button(role: .destructive) {
-                        service.settings.remove(id: rule.id)
-                    } label: {
-                        Label("Stop watching", systemImage: "trash")
-                    }
+        Section {
+            Toggle(isOn: Binding(
+                get: { rule.isEnabled },
+                set: { value in
+                    var updated = rule
+                    updated.isEnabled = value
+                    service.settings.upsert(updated)
                 }
+            )) {
+                Text("Watch this folder")
+                Text((rule.folderPath as NSString).abbreviatingWithTildeInPath)
+            }
 
-                Picker("Images", selection: typeModeChoice) {
-                    Text("All, except the ticked types").tag(TypeChoice.blacklist)
-                    Text("Only the ticked types").tag(TypeChoice.whitelist)
-                }
-                .pickerStyle(.segmented)
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), alignment: .leading)], alignment: .leading, spacing: 6) {
-                    ForEach(Self.kindChoices, id: \.self) { kind in
-                        Toggle(kind.rawValue.uppercased(), isOn: kindBinding(kind))
-                            .toggleStyle(.checkbox)
-                    }
-                }
-
-                TextField("Ignore patterns, one per line (gitignore style)", text: ignoreBinding, axis: .vertical)
-                    .lineLimit(1...4)
-                    .textFieldStyle(.roundedBorder)
-
-                Stepper(value: maxBurstBinding, in: 1...500) {
-                    Text("Flood guard: at most \(rule.maxFilesPerBurst) new files in \(10) seconds")
-                }
-
-                Divider()
-                Text("Automations, run in order. The first one whose filter matches a file wins.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                ForEach(rule.automations) { automation in
-                    AutomationRow(service: service, rule: rule, automation: automation)
-                }
-                HStack {
-                    Menu("Add automation") {
-                        Button("Screenshots to PNG") { addAutomation(name: "Screenshots to PNG", steps: [.convert(.png), .optimise(.nearLossless)]) }
-                        Button("Shrink images") { addAutomation(name: "Shrink", steps: [.optimise(.nearLossless)]) }
-                        Button("Smallest files") { addAutomation(name: "Smallest", steps: [.optimise(.smaller)]) }
-                        Button("Remove location data") { addAutomation(name: "Strip location", steps: [.stripMetadata]) }
-                        Button("Empty automation") { addAutomation(name: "New automation", steps: []) }
-                    }
-                    .fixedSize()
-                    Spacer()
+            Picker("File types", selection: typeModeChoice) {
+                Text("All except those selected").tag(TypeChoice.blacklist)
+                Text("Only those selected").tag(TypeChoice.whitelist)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), alignment: .leading)], alignment: .leading, spacing: 6) {
+                ForEach(Self.kindChoices, id: \.self) { kind in
+                    Toggle(kind.rawValue.uppercased(), isOn: kindBinding(kind))
+                        .toggleStyle(.checkbox)
                 }
             }
-            .padding(4)
-        } label: {
+
+            TextField("Ignored files", text: ignoreBinding, prompt: Text("Patterns, as in .gitignore"), axis: .vertical)
+                .lineLimit(1...4)
+
+            Stepper(value: maxBurstBinding, in: 1...500) {
+                Text("Flood guard")
+                Text("At most \(rule.maxFilesPerBurst) new files in 10 seconds.")
+            }
+
+            ForEach(rule.automations) { automation in
+                AutomationRow(service: service, rule: rule, automation: automation)
+            }
+
+            HStack {
+                Menu("Add Automation") {
+                    Button("Screenshots to PNG") { addAutomation(name: "Screenshots to PNG", steps: [.convert(.png), .optimise(.nearLossless)]) }
+                    Button("Shrink Images") { addAutomation(name: "Shrink", steps: [.optimise(.nearLossless)]) }
+                    Button("Smallest Files") { addAutomation(name: "Smallest", steps: [.optimise(.smaller)]) }
+                    Button("Remove Location Data") { addAutomation(name: "Strip location", steps: [.stripMetadata]) }
+                    Divider()
+                    Button("Empty Automation") { addAutomation(name: "New automation", steps: []) }
+                }
+                .fixedSize()
+                Spacer()
+                Button("Process Existing Files") { service.processExisting(ruleID: rule.id) }
+                    .help("Runs these automations on every file already in the folder")
+                Button("Stop Watching…", role: .destructive, action: stopWatching)
+            }
+        } header: {
             Text(URL(fileURLWithPath: rule.folderPath).lastPathComponent)
-                .font(.headline)
-                .help(rule.folderPath)
+        } footer: {
+            Text("Automations run in order. The first whose filter matches a file wins.")
         }
+    }
+
+    private func stopWatching() {
+        let name = URL(fileURLWithPath: rule.folderPath).lastPathComponent
+        guard Confirm.destructive(
+            "Stop watching “\(name)”?", "Its automations are removed. The files are not touched.", action: "Stop Watching"
+        ) else { return }
+        service.settings.remove(id: rule.id)
     }
 
     private enum TypeChoice: Hashable { case blacklist, whitelist }
@@ -169,19 +172,6 @@ private struct FolderRuleSection: View {
         )
     }
 
-    private func binding(_ apply: @escaping (inout FolderRule, Bool) -> Void) -> (Bool) -> Binding<Bool> {
-        { _ in
-            Binding(
-                get: { rule.isEnabled },
-                set: { value in
-                    var updated = rule
-                    apply(&updated, value)
-                    service.settings.upsert(updated)
-                }
-            )
-        }
-    }
-
     private func addAutomation(name: String, steps: [Step]) {
         var updated = rule
         updated.automations.append(Automation(name: name, steps: steps))
@@ -204,42 +194,49 @@ private struct AutomationRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 TextField("Name", text: $nameText)
+                    .labelsHidden()
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 200)
+                    .frame(maxWidth: 220)
+                    .accessibilityLabel("Automation name")
                     .onSubmit(commit)
+                Spacer()
                 Toggle("On", isOn: Binding(
                     get: { automation.isEnabled },
                     set: { update { $0.isEnabled = $1 }($0) }
                 ))
+                .labelsHidden()
                 .toggleStyle(.switch)
-                Spacer()
-                Button(role: .destructive) {
+                .controlSize(.mini)
+                .accessibilityLabel("\(automation.name) is on")
+                Button {
                     var updated = rule
                     updated.automations.removeAll { $0.id == automation.id }
                     service.settings.upsert(updated)
                 } label: {
                     Image(systemName: "minus.circle")
                 }
+                .buttonStyle(.borderless)
+                .help("Remove automation")
                 .accessibilityLabel("Remove automation")
             }
-            TextField("Steps, e.g. convert png | optimise near-lossless | strip", text: $stepText)
+            TextField("Steps", text: $stepText, prompt: Text("convert png | optimise near-lossless | strip"))
+                .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))
+                .accessibilityLabel("Automation steps")
                 .onSubmit(commit)
                 .onChange(of: stepText) { commit() }
             switch parsed {
             case .success(let steps):
-                Text(steps.isEmpty ? "No steps: files are left as they are." : "Runs: \(StepDSL.format(steps))")
-                    .font(.caption)
+                Text(steps.isEmpty ? "No steps, so files are left as they are." : "Runs: \(StepDSL.format(steps))")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             case .failure(let error):
                 Label(error.message, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.orange)
             }
         }
-        .padding(8)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
         .onAppear {
             guard !loaded else { return }
             loaded = true

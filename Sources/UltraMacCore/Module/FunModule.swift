@@ -15,6 +15,8 @@ public struct FunAction {
     public let id: String
     public let title: String
     public let symbol: String
+    /// Another way to run it, shown under the title.
+    public let hint: String?
     public let defaultShortcut: KeyCombo?
     /// When true, the action can run even if the module is not enabled.
     public let runsWhenDisabled: Bool
@@ -24,6 +26,7 @@ public struct FunAction {
         id: String,
         title: String,
         symbol: String,
+        hint: String? = nil,
         defaultShortcut: KeyCombo? = nil,
         runsWhenDisabled: Bool = false,
         run: @escaping @MainActor (ActionContext) -> Void
@@ -31,6 +34,7 @@ public struct FunAction {
         self.id = id
         self.title = title
         self.symbol = symbol
+        self.hint = hint
         self.defaultShortcut = defaultShortcut
         self.runsWhenDisabled = runsWhenDisabled
         self.run = run

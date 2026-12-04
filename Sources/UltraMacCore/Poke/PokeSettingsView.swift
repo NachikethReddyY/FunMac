@@ -23,7 +23,7 @@ extension PokeStyle {
     }
 }
 
-/// Settings form for Poke. Edits the bound `PokeSettings` directly; the
+/// Settings sections for Poke. Edits the bound `PokeSettings` directly; the
 /// caller decides where it is saved.
 public struct PokeSettingsView: View {
     @Binding private var settings: PokeSettings
@@ -34,73 +34,72 @@ public struct PokeSettingsView: View {
     }
 
     public var body: some View {
-        Form {
-            Section("Pointer") {
-                Picker("Style", selection: $settings.style) {
-                    ForEach(PokeStyle.allCases, id: \.self) { style in
-                        Label(style.title, systemImage: style.symbolName)
-                            .tag(style)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                ColorPicker("Colour", selection: colorBinding, supportsOpacity: false)
-
-                LabeledContent("Size") {
-                    HStack {
-                        Slider(value: sizeBinding, in: PokeSettings.sizeRange, step: 1)
-                        Text("\(Int(settings.size)) pt")
-                            .monospacedDigit()
-                            .frame(width: 52, alignment: .trailing)
-                    }
+        Section("Pointer") {
+            Picker("Style", selection: $settings.style) {
+                ForEach(PokeStyle.allCases, id: \.self) { style in
+                    Label(style.title, systemImage: style.symbolName)
+                        .tag(style)
                 }
             }
+            .pickerStyle(.segmented)
 
-            Section("Tap") {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Mood")
-                    Slider(value: moodBinding, in: 0...1)
-                    HStack {
-                        Text("Shy finger")
-                        Spacer()
-                        Text("In your face")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
+            ColorPicker("Color", selection: colorBinding, supportsOpacity: false)
 
-                Toggle("Comic impact effects", isOn: $settings.flashes)
-            }
-
-            Section("Sound") {
-                Toggle("Play sound on tap", isOn: $settings.soundEnabled)
-
-                Picker("Tap sound", selection: $settings.soundChoice) {
-                    ForEach(PokeSoundChoice.allCases, id: \.self) { choice in
-                        Text(choice.title).tag(choice)
-                    }
-                }
-
+            LabeledContent("Size") {
                 HStack {
-                    Button("Import sound…", action: importSound)
-                        .disabled(soundImport.inProgress)
-                    Button("Preview") { PokeSound.play(settings: settings) }
-                        .disabled(!PokeSound.shouldPlay(settings: settings))
-                }
-
-                if let error = soundImport.error {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-
-                LabeledContent("Volume") {
-                    Slider(value: volumeBinding, in: 0...1)
-                        .disabled(!settings.soundEnabled)
+                    Slider(value: sizeBinding, in: PokeSettings.sizeRange, step: 1)
+                        .accessibilityLabel("Pointer size")
+                    Text("\(Int(settings.size)) pt")
+                        .monospacedDigit()
+                        .frame(width: 52, alignment: .trailing)
                 }
             }
         }
-        .formStyle(.grouped)
+
+        Section("Tap") {
+            Slider(value: moodBinding, in: 0...1) {
+                Text("Mood")
+            } minimumValueLabel: {
+                Text("Shy")
+            } maximumValueLabel: {
+                Text("Bold")
+            }
+
+            Toggle("Comic impact effects", isOn: $settings.flashes)
+        }
+
+        Section("Sound") {
+            Toggle("Play a sound on each tap", isOn: $settings.soundEnabled)
+
+            Picker("Sound", selection: $settings.soundChoice) {
+                ForEach(PokeSoundChoice.allCases, id: \.self) { choice in
+                    Text(choice.title).tag(choice)
+                }
+            }
+            .disabled(!settings.soundEnabled)
+
+            LabeledContent("Volume") {
+                Slider(value: volumeBinding, in: 0...1) {
+                    Text("Volume")
+                } minimumValueLabel: {
+                    Image(systemName: "speaker.fill").accessibilityHidden(true)
+                } maximumValueLabel: {
+                    Image(systemName: "speaker.wave.3.fill").accessibilityHidden(true)
+                }
+                .labelsHidden()
+            }
+            .disabled(!settings.soundEnabled)
+
+            LabeledContent {
+                Button("Import…", action: importSound)
+                    .disabled(soundImport.inProgress)
+                Button("Play") { PokeSound.play(settings: settings) }
+                    .disabled(!PokeSound.shouldPlay(settings: settings))
+            } label: {
+                Text("Your own sound")
+                if let error = soundImport.error { Text(error).foregroundStyle(.red) }
+            }
+        }
     }
 
     private func importSound() {

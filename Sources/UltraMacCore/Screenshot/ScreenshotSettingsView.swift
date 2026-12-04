@@ -1,14 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// Where captures are saved, and which format each kind of capture uses.
+/// Settings sections for where captures are saved and how they are taken.
 struct ScreenshotSettingsView: View {
     var onFolderChange: () -> Void
 
     @State private var crosshair = ScreenshotSettings.crosshairEnabled()
     @State private var opensEditor = ScreenshotSettings.opensEditor()
 
-    @State private var folder = ScreenshotSettings.saveFolder().path
+    @State private var folder = ScreenshotSettings.saveFolder()
     @State private var aiNaming = ScreenshotSettings.aiNamingEnabled()
     @State private var status = LocalModelStatus.current
     @State private var formats: [CaptureKind: ImageFormat] = Dictionary(uniqueKeysWithValues: CaptureKind.allCases.map {
@@ -16,66 +16,58 @@ struct ScreenshotSettingsView: View {
     })
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Save captures to")
-                Text(folder)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                HStack {
-                    Button("Choose Folder…") { chooseFolder() }
-                    Button("Use macOS Screenshot Folder") {
+        Section("Capturing") {
+            Toggle(isOn: Binding(
+                get: { opensEditor },
+                set: { opensEditor = $0; ScreenshotSettings.setOpensEditor($0) }
+            )) {
+                Text("Open the editor after each capture")
+                Text("When off, captures hang on the clothesline.")
+            }
+            Toggle("Show crosshair guides while selecting", isOn: Binding(
+                get: { crosshair },
+                set: { crosshair = $0; ScreenshotSettings.setCrosshair($0) }
+            ))
+        }
+
+        Section("Saving") {
+            LabeledContent {
+                Menu("Change") {
+                    Button("Choose Folder…", action: chooseFolder)
+                    Button("Use the macOS Screenshot Folder") {
                         ScreenshotSettings.setSaveFolder(nil)
-                        folder = ScreenshotSettings.saveFolder().path
+                        folder = ScreenshotSettings.saveFolder()
                         onFolderChange()
                     }
                 }
+                .fixedSize()
+                Button("Show in Finder") { NSWorkspace.shared.open(folder) }
+            } label: {
+                Text("Save to")
+                Text((folder.path as NSString).abbreviatingWithTildeInPath)
             }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle("Open the editor after each capture", isOn: Binding(
-                    get: { opensEditor },
-                    set: { opensEditor = $0; ScreenshotSettings.setOpensEditor($0) }
-                ))
-                Text("Off: captures hang on the line. Click one there to open it in the editor, copy it, or delete it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("Crosshair guides while selecting", isOn: Binding(
-                    get: { crosshair },
-                    set: { crosshair = $0; ScreenshotSettings.setCrosshair($0) }
-                ))
+            Toggle(isOn: Binding(
+                get: { aiNaming },
+                set: { aiNaming = $0; ScreenshotSettings.setAINaming($0) }
+            )) {
+                Text("Name files from their text")
+                Text(status == .available
+                    ? "Uses the model built into macOS. Nothing leaves this Mac."
+                    : status.message)
             }
+        }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle("Name screenshots from their text", isOn: Binding(
-                    get: { aiNaming },
-                    set: { aiNaming = $0; ScreenshotSettings.setAINaming($0) }
-                ))
-                Text("Files are named yyyyMMdd_App_Short Title. The title comes from the model built into macOS, which runs on this Mac. Nothing is sent anywhere.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(status.message)
-                    .font(.caption)
-                    .foregroundStyle(status == .available ? Color.secondary : Color.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Format for each kind of capture")
-                ForEach(CaptureKind.allCases, id: \.self) { kind in
-                    Picker(kind.title, selection: Binding(
-                        get: { formats[kind] ?? .png },
-                        set: { newValue in
-                            formats[kind] = newValue
-                            ScreenshotSettings.setFormat(newValue, for: kind)
-                        }
-                    )) {
-                        ForEach(ImageFormat.allCases, id: \.self) { format in
-                            Text(format.title).tag(format)
-                        }
+        Section("Formats") {
+            ForEach(CaptureKind.allCases, id: \.self) { kind in
+                Picker(kind.title, selection: Binding(
+                    get: { formats[kind] ?? .png },
+                    set: { newValue in
+                        formats[kind] = newValue
+                        ScreenshotSettings.setFormat(newValue, for: kind)
+                    }
+                )) {
+                    ForEach(ImageFormat.allCases, id: \.self) { format in
+                        Text(format.title).tag(format)
                     }
                 }
             }
@@ -91,7 +83,7 @@ struct ScreenshotSettingsView: View {
         panel.message = "Choose where Ultra Mac saves screenshots."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         ScreenshotSettings.setSaveFolder(url)
-        folder = url.path
+        folder = url
         onFolderChange()
     }
 }

@@ -45,7 +45,7 @@ Code is in `Sources/UltraMacCore/Dictation/`.
   the cleanup model (`CleanupNeed`), about 0.1 s instead of 0.6–0.9 s. The
   microphone is prepared ahead of each press.
 - **Some pages refuse pasting.** Monkeytype cancels paste events, so text is
-  typed as keystrokes there (Dictation → General → Insert text by).
+  typed as keystrokes there (Dictation → Settings → Insert by, in its panel).
 - **Number conversion is off by default.** The bundled normaliser turned
   "one of the best" into "1 of the best".
 
@@ -102,7 +102,7 @@ The recorder uses a Core Audio input callback, so any device can be chosen and
 the first sound arrives 30–60 ms after a press (about 170 ms before).
 "Automatic" takes the newest Bluetooth, USB or wired microphone, never a
 virtual device or an iPhone by itself, and falls back to the built-in one.
-⌃⌥M or the menu bar panel switches. Removing the device in use finishes the
+⌃⌥M or the menu bar menu switches. Removing the device in use finishes the
 dictation with what was heard. Not yet tried with real Bluetooth hardware.
 
 ## Two-pass cleanup
@@ -116,7 +116,7 @@ minutes.
 
 History keeps three days. A dictation that fails writes its audio to
 `Application Support/FunMac/Dictation/Failed` for Retry (recorder pill or
-History tab); it is deleted once retried or after the history period. While
+History page); it is deleted once retried or after the history period. While
 recording, other audio can be lowered to a share of the current volume.
 
 ## Options modelled on Hex's Labs

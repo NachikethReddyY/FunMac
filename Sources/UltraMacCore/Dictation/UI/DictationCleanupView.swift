@@ -28,54 +28,52 @@ struct DictationCleanupView: View {
 
     var body: some View {
         Form {
-            Section("Text to clean") {
-                editor($input, label: "Text to clean", height: 110)
+            CleanupSection(controller: controller)
+            Section {
+                editor($input, label: "Text to clean up", height: 90)
                 HStack {
                     Button("Paste") { input = NSPasteboard.general.string(forType: .string) ?? input }
-                    Button("Use last dictation") { input = controller.lastRawText ?? input }
+                    Button("Use Last Dictation") { input = controller.lastRawText ?? input }
                         .disabled(controller.lastRawText == nil)
                     Spacer()
                     Button("Clear") { clear() }.disabled(input.isEmpty && result.isEmpty)
                 }
-            }
-            Section {
-                Picker(selection: $styleID) {
+                Picker("Style", selection: $styleID) {
                     ForEach(store.value.styles) { Text($0.name).tag($0.id) }
-                } label: {
-                    SettingLabel("Style", "How the result should read.")
                 }
-                Picker(selection: $model) {
-                    Text("Your setting").tag(CleanupKind?.none)
-                    Text("S1-mini, then Apple").tag(CleanupKind?.some(.s1Apple))
+                Picker("Model", selection: $model) {
+                    Text("Same as Above").tag(CleanupKind?.none)
+                    Text("S1-mini, then Apple Intelligence").tag(CleanupKind?.some(.s1Apple))
                     Text("Apple Intelligence").tag(CleanupKind?.some(.apple))
                     Text(S1Mini.displayName).tag(CleanupKind?.some(.s1mini))
-                    Text("Cloud or local server").tag(CleanupKind?.some(.cloud))
-                    Text("Basic rules").tag(CleanupKind?.some(.rules))
-                } label: {
-                    SettingLabel("Model", "Try another without changing your setting.")
+                    Text("Cloud or Local Server").tag(CleanupKind?.some(.cloud))
+                    Text("Basic Rules Only").tag(CleanupKind?.some(.rules))
                 }
                 HStack {
                     if running { ProgressView().controlSize(.small) }
                     Spacer()
-                    Button("Compare on-device models") { compare() }.disabled(running || input.isEmpty)
-                    Button("Clean up") { clean() }
+                    Button("Compare Models") { compare() }
+                        .disabled(running || input.isEmpty)
+                        .help("Runs every model on this Mac on the same text")
+                    Button("Clean Up") { clean() }
                         .keyboardShortcut(.return, modifiers: .command)
-                        .buttonStyle(.borderedProminent)
                         .disabled(running || input.isEmpty)
                 }
+            } header: {
+                Text("Try It")
             }
             if !result.isEmpty || summary != nil {
                 Section {
-                    editor($result, label: "Result", height: 110)
+                    editor($result, label: "Result", height: 90)
                     HStack {
-                        Button("Copy") { controller.copy(result) }
-                        Button("Learn my edits") { learn() }
-                            .disabled(result == original)
-                            .help("Fix a word in the result, then teach it to the dictionary.")
+                        if let summary { Text(summary).font(.subheadline).foregroundStyle(.secondary) }
                         Spacer()
-                        if let summary { Text(summary).font(.caption).foregroundStyle(.secondary) }
+                        Button("Learn My Edits") { learn() }
+                            .disabled(result == original)
+                            .help("Fix a word in the result, then add it to the dictionary")
+                        Button("Copy") { controller.copy(result) }
                     }
-                    if let learned { Text(learned).font(.caption).foregroundStyle(.secondary) }
+                    if let learned { Text(learned).foregroundStyle(.secondary) }
                 } header: {
                     Text("Result")
                 }
@@ -86,41 +84,42 @@ struct DictationCleanupView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Text(name(run.kind)).font(.headline)
-                                Text(String(format: "%.2f s", run.seconds)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                Text(String(format: "%.2f s", run.seconds)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                                 Spacer()
                                 Button("Copy") { controller.copy(run.text) }
-                                Button(store.value.cleanup == run.kind ? "In use" : "Use this model") {
+                                Button(store.value.cleanup == run.kind ? "In Use" : "Use") {
                                     store.value.cleanup = run.kind
                                 }
                                 .disabled(store.value.cleanup == run.kind)
+                                .accessibilityLabel("Use \(name(run.kind))")
                             }
                             Text(run.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                            if let note = run.note { Text(note).font(.caption).foregroundStyle(.orange) }
+                            if let note = run.note { Text(note).font(.subheadline).foregroundStyle(.orange) }
                         }
                         .padding(.vertical, 2)
                     }
                 }
             }
             Section {
-                editor(store.binding(\.systemPrompt), label: "System prompt", height: 150, monospaced: true)
-                Button("Restore the default prompt") { store.value.systemPrompt = CleanupPrompt.defaultSystemPrompt }
-                    .disabled(store.value.systemPrompt == CleanupPrompt.defaultSystemPrompt)
+                DisclosureGroup("Edit System Prompt") {
+                    editor(store.binding(\.systemPrompt), label: "System prompt", height: 150, monospaced: true)
+                    Button("Restore Default Prompt") { store.value.systemPrompt = CleanupPrompt.defaultSystemPrompt }
+                        .disabled(store.value.systemPrompt == CleanupPrompt.defaultSystemPrompt)
+                }
             } header: {
-                Text("System prompt")
+                Text("System Prompt")
             } footer: {
                 Text("Used by Apple Intelligence and cloud models, before the style’s instructions. S1-mini has a fixed prompt.")
             }
         }
         .formStyle(.grouped)
+        .onAppear { controller.refreshModelState() }
     }
 
     private func editor(_ text: Binding<String>, label: String, height: CGFloat, monospaced: Bool = false) -> some View {
         TextEditor(text: text)
             .font(monospaced ? .system(.callout, design: .monospaced) : .body)
-            .scrollContentBackground(.hidden)
-            .padding(6)
             .frame(minHeight: height)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
             .accessibilityLabel(label)
     }
 
@@ -131,7 +130,7 @@ struct DictationCleanupView: View {
     private func name(_ kind: CleanupKind) -> String {
         switch kind {
         case .apple: "Apple Intelligence"
-        case .s1Apple: "S1-mini, then Apple"
+        case .s1Apple: "S1-mini, then Apple Intelligence"
         case .s1mini: S1Mini.displayName
         case .cloud: "Cloud"
         case .rules: "Basic rules"

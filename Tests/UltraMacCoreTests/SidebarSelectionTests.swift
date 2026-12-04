@@ -16,11 +16,8 @@ struct SidebarSelectionTests {
         #expect(SidebarItem.resolved(.module("poke"), installedIDs: ["hello"]) == .features)
     }
 
-    @Test func testFixedPagesAreKeptWhateverIsInstalled() {
-        // Hyper Key has no page of its own any more: it lives on its feature page.
-        for item in [SidebarItem.features, .settings] {
-            #expect(SidebarItem.resolved(item, installedIDs: []) == item)
-            #expect(SidebarItem.resolved(item, installedIDs: ["poke"]) == item)
-        }
+    @Test func testDictationIsAFeatureLikeAnyOther() {
+        #expect(SidebarItem.resolved(.module("dictation"), installedIDs: ["dictation"]) == .module("dictation"))
+        #expect(SidebarItem.resolved(.module("dictation"), installedIDs: ["poke"]) == .features)
     }
 }
