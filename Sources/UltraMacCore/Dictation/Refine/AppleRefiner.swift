@@ -53,7 +53,8 @@ public actor AppleRefiner: TextRefiner {
         } else {
             session = Self.makeCleanupSession(instructions)
         }
-        let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: Self.tokenBudget(text))
+        // `sampling:` is the older name, and the only one the macOS 26 SDK has.
+        let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: Self.tokenBudget(text))
         let reply = try await session.respond(to: CleanupPrompt.userMessage(text), options: options).content
         // Have the next one waiting, without holding up this reply.
         Task { self.prewarm(instructions: instructions) }
