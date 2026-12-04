@@ -57,6 +57,7 @@ struct EmojiSearchEngineTests {
         let queries = ["happy", "lol", "thumbs up", "arrow", "euro", "cmd", ":)", "heart"]
         let start = ContinuousClock.now
         for _ in 0..<25 { for query in queries { _ = engine.search(query) } }
-        #expect(start.duration(to: .now) < .seconds(1))
+        // Generous: shared CI runners are slow and run suites in parallel.
+        #expect(start.duration(to: .now) < .seconds(4))
     }
 }

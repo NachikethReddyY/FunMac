@@ -63,7 +63,12 @@ public actor AppleEmojiSuggester: EmojiSuggesting {
         guard LocalModelStatus.current == .available else { throw SuggesterError.modelUnavailable }
         // Each query gets a fresh context so prior user searches cannot affect it.
         let session = LanguageModelSession(instructions: Self.instructions)
+        // The macOS 27 SDK renamed this argument; older SDKs only have `sampling`.
+        #if compiler(>=6.4)
         let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 80)
+        #else
+        let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: 80)
+        #endif
         let response = try await session.respond(to: context.prompt(for: query), generating: EmojiAnswer.self, options: options)
         return EmojiSuggestion(emoji: response.content.emoji, keywords: response.content.keywords)
     }
