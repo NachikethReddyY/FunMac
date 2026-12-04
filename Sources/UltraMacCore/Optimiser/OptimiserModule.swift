@@ -12,7 +12,12 @@ public final class OptimiserModule: FunModule {
     public let category: ModuleCategory = .files
     public let enabledByDefault = true
 
-    public let actions: [FunAction] = []
+    public var actions: [FunAction] {
+        [FunAction(id: "optimiser.pause", title: "Pause or Resume Optimising", symbol: "pause.circle") { _ in
+            let service = OptimiserService.shared
+            service.setPaused(!service.settings.isPaused)
+        }]
+    }
 
     public init() {}
 

@@ -36,7 +36,7 @@ import UniformTypeIdentifiers
         return (FolderRule(folderPath: folder.path, automations: [automation]), automation)
     }
 
-    @Test func convertsJPEGToPNGAndRemovesOriginal() async throws {
+    @Test func convertsJPEGToPNGAndRemovesOriginal() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let source = folder.appendingPathComponent("shot.jpg")
@@ -45,7 +45,7 @@ import UniformTypeIdentifiers
         let (folderRule, automation) = rule(folder: folder, steps: [.convert(.png)])
 
         let pipeline = ImagePipeline(router: EngineRouter(engines: [AppleImageEngine()]))
-        let record = await pipeline.process(file: source, facts: facts, folder: folderRule, automation: automation)
+        let record = pipeline.process(file: source, facts: facts, folder: folderRule, automation: automation)
 
         #expect(record.outcome == .replaced)
         #expect(record.outputKind == .png)
@@ -56,7 +56,7 @@ import UniformTypeIdentifiers
         #expect(leftovers.isEmpty)
     }
 
-    @Test func optimiseSmallerReplacesInPlaceAndMarksResult() async throws {
+    @Test func optimiseSmallerReplacesInPlaceAndMarksResult() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let source = folder.appendingPathComponent("noisy.jpg")
@@ -65,15 +65,59 @@ import UniformTypeIdentifiers
         let (folderRule, automation) = rule(folder: folder, steps: [.optimise(.smaller)])
 
         let pipeline = ImagePipeline(router: EngineRouter(engines: [AppleImageEngine()]))
-        let record = await pipeline.process(file: source, facts: facts, folder: folderRule, automation: automation)
+        let record = pipeline.process(file: source, facts: facts, folder: folderRule, automation: automation)
 
         #expect(record.outcome == .replaced)
         #expect(record.bytesAfter < record.bytesBefore)
         #expect(record.bytesSaved > 0)
         #expect(FileFactsReader.hasMarker(source))
+        #expect((record.durationSeconds ?? 0) > 0)
     }
 
-    @Test func keepsOriginalWhenResultIsLarger() async throws {
+    /// Stands in for the user saving over a file while it is being worked on.
+    private struct EditingEngine: ImageEngine {
+        let victim: URL
+        let id = "editing"
+        let displayName = "Editing"
+        let isAvailable = true
+        func canPerform(_ step: Step, on kind: ImageKind) -> Bool { true }
+        func perform(_ step: Step, input: URL, output: URL) throws {
+            try Data("x".utf8).write(to: output)
+            try Data("the user's newer edit".utf8).write(to: victim)
+        }
+    }
+
+    @Test func fileSavedOverMidRunKeepsTheNewerVersion() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("noisy.jpg")
+        try writeImage(to: source, type: .jpeg, noisy: true)
+        let facts = try #require(FileFactsReader.facts(for: source, folder: folder))
+        let (folderRule, automation) = rule(folder: folder, steps: [.optimise(.smaller)])
+
+        let record = ImagePipeline(router: EngineRouter(engines: [EditingEngine(victim: source)]))
+            .process(file: source, facts: facts, folder: folderRule, automation: automation)
+
+        #expect(record.outcome == .failed)
+        #expect(try Data(contentsOf: source) == Data("the user's newer edit".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["noisy.jpg"])
+    }
+
+    @Test func markedFileIsSkipped() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("noisy.jpg")
+        try writeImage(to: source, type: .jpeg, noisy: true)
+        let facts = try #require(FileFactsReader.facts(for: source, folder: folder))
+        let (folderRule, automation) = rule(folder: folder, steps: [.optimise(.smaller)])
+        _ = ImagePipeline(router: EngineRouter(engines: [AppleImageEngine()]))
+            .process(file: source, facts: facts, folder: folderRule, automation: automation)
+
+        let after = try #require(FileFactsReader.facts(for: source, folder: folder))
+        #expect(RuleMatcher.decide(facts: after, rule: folderRule) == .skip(.alreadyOptimised))
+    }
+
+    @Test func keepsOriginalWhenResultIsLarger() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let source = folder.appendingPathComponent("flat.png")
@@ -83,7 +127,7 @@ import UniformTypeIdentifiers
         let (folderRule, automation) = rule(folder: folder, steps: [.optimise(.nearLossless), .stripMetadata])
 
         let pipeline = ImagePipeline(router: EngineRouter(engines: [AppleImageEngine()]))
-        let record = await pipeline.process(file: source, facts: facts, folder: folderRule, automation: automation)
+        let record = pipeline.process(file: source, facts: facts, folder: folderRule, automation: automation)
 
         if record.outcome == .keptLarger {
             #expect(try Data(contentsOf: source) == before)
