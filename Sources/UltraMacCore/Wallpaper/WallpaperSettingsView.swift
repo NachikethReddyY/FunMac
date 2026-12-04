@@ -27,10 +27,10 @@ struct WallpaperSettingsView: View {
 
     var body: some View {
         Section("Desktop") {
-            Picker("Display layout", selection: Binding(get: { model.layout }, set: model.setLayout)) {
+            Picker("Display layout", selection: Binding(get: { model.layout }, set: { model.setLayout($0) })) {
                 ForEach(WallpaperLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            Picker("Change wallpaper", selection: Binding(get: { model.rotationMinutes }, set: model.setRotation)) {
+            Picker("Change wallpaper", selection: Binding(get: { model.rotationMinutes }, set: { model.setRotation($0) })) {
                 Text("Manually").tag(0)
                 Text("Every 5 minutes").tag(5)
                 Text("Every 15 minutes").tag(15)
@@ -40,7 +40,7 @@ struct WallpaperSettingsView: View {
                 Text("Every day").tag(1440)
             }
             if model.rotationMinutes > 0 {
-                Toggle("Shuffle", isOn: Binding(get: { model.shuffle }, set: model.setShuffle))
+                Toggle("Shuffle", isOn: Binding(get: { model.shuffle }, set: { model.setShuffle($0) }))
             }
         }
         .disabled(!model.isEnabled)
