@@ -63,6 +63,13 @@ Only what you type in GIF mode goes to KLIPY, and a test key allows 100
 requests an hour. Return pastes the GIF and keeps your clipboard; ⌘C copies it
 and ⇧⌘C copies its link.
 
+Install and enable **Spelling & Grammar** from **Features**, then allow
+Accessibility on its page. It underlines spelling mistakes (red) and grammar
+mistakes (green) as you type, in apps that expose their text, and clicking a
+word shows suggestions you can apply with one click. Select text and press
+**⌃⌥G** to check it, or **⌃⌥R** to rewrite it with Apple Intelligence (macOS 26
+or later). Nothing you check or rewrite leaves the Mac.
+
 **Screenshots** can copy text or QR codes from any part of the screen: press
 **⌃⌥⇧T** for Capture Text, in any language Vision supports. **Style
 Screenshots…** in the Screenshots menu opens the style editor for one or more
@@ -92,6 +99,7 @@ originals, and no copy is kept.
 | Feature | macOS permission |
 | --- | --- |
 | Dictation | Microphone, Accessibility |
+| Spelling & Grammar | Accessibility |
 | Screenshots | Screen Recording |
 | Poke | None |
 | Presentation Mode | Accessibility |

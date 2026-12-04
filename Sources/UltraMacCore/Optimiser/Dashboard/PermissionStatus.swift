@@ -58,7 +58,7 @@ public enum PermissionKind: String, CaseIterable, Sendable, Hashable {
         switch self {
         case .fullDiskAccess: "Lets Optimiser watch folders such as Downloads and Desktop."
         case .microphone: "Lets Dictation hear you."
-        case .accessibility: "Lets Dictation type into other apps, and Presentation Mode take clicks."
+        case .accessibility: "Lets Dictation and Spelling & Grammar read and type text in other apps, and Presentation Mode take clicks."
         case .screenRecording: "Lets Screenshots, Lid Fold and Words on Screen see the screen."
         case .inputMonitoring: "Lets Hyper Key notice the key you chose."
         case .loginItem: "Lets Ultra Mac open when you log in."

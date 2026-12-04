@@ -75,6 +75,7 @@ public enum ModuleCatalog {
     public static let hyperID = "hyper"
     public static let clipboardID = "clipboard"
     public static let emojiID = "emoji"
+    public static let writingID = "writing"
 
     public static let poke = ModuleCatalogEntry(
         id: pokeID,
@@ -131,6 +132,16 @@ public enum ModuleCatalog {
         category: .keyboard,
         enabledByDefault: false,
         factory: { _ in EmojiModule() }
+    )
+
+    public static let writing = ModuleCatalogEntry(
+        id: writingID,
+        name: "Spelling & Grammar",
+        symbol: "textformat.abc.dottedunderline",
+        summary: WritingModule.summaryText,
+        category: .keyboard,
+        enabledByDefault: false,
+        factory: { _ in WritingModule() }
     )
 
     public static let screenshotID = "screenshot"
@@ -191,7 +202,7 @@ public enum ModuleCatalog {
     )
 
     /// Every available feature. IDs are unique.
-    public static var all: [ModuleCatalogEntry] { [dictation, poke, hyper, clipboard, emoji, screenshot, optimiser, wallpaper, lidFold] }
+    public static var all: [ModuleCatalogEntry] { [dictation, poke, hyper, clipboard, emoji, writing, screenshot, optimiser, wallpaper, lidFold] }
 
     /// The catalog entry with `id`, if any.
     public static func entry(id: String) -> ModuleCatalogEntry? {
