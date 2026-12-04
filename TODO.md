@@ -16,46 +16,57 @@ Full feature lists for every app to replace: [docs/APPS.md](docs/APPS.md).
 
 ### Screenshot styling (like Shareshot)
 In priority order:
-- [ ] Backdrop: gradient, solid, wallpaper or blurred background, with
+- [x] Backdrop: gradient, solid, wallpaper or blurred background, with
   padding, rounded corners and shadow.
-- [ ] Size presets: square, 16:9, social sizes, custom.
-- [ ] Saved styles: apply my usual look in one click, or automatically after
+- [x] Size presets: square, 16:9, social sizes, custom.
+- [x] Saved styles: apply my usual look in one click, or automatically after
   capture.
-- [ ] Window and browser frames.
-- [ ] Device frames for iPhone, iPad and MacBook (check artwork licences).
-- [ ] Several screenshots in one image.
+- [x] Window and browser frames.
+- [x] Device frames for iPhone, iPad and MacBook (check artwork licences).
+  Drawn in our own code and named Phone, Tablet and Laptop.
+- [x] Several screenshots in one image.
 - [ ] Shortcuts actions, so folder automations can style screenshots.
-- [ ] Export as PNG or JPEG at any output size.
+  Command-line `--style` mode instead; App Intents needs Xcode's metadata step, deferred.
+- [x] Export as PNG or JPEG at any output size.
 - Today: the editor has annotations, background removal, sensitive-text
-  hiding and scrolling capture; no framing or backdrops found.
+  hiding and scrolling capture. Styling is built: the style editor (Style
+  Screenshots…, or an automatic style after capture), backdrops, frames,
+  size presets, and `--style` on the command line.
 - Reference:
   <https://www.macstories.net/reviews/shareshot-1-0-pixel-perfect-screenshots-beautifully-presented/>
 
 ### Dictation pill: more glass
-- [ ] A stronger glassy effect on the pill near the Dock.
-- Today: `Dictation/UI/DictationHUD.swift` already uses Liquid Glass where
-  available, on a dark surface.
+- [x] A stronger glassy effect on the pill near the Dock.
+- Today: `Dictation/UI/DictationHUD.swift` uses tinted Liquid Glass where
+  available, on a dark surface. Not yet checked on screen over bright and
+  dark backgrounds.
 
 ### Dictation key: multiple keys and layers
-- [ ] More than one trigger for dictation, with multi-layer support.
+- [x] More than one trigger for dictation, with multi-layer support.
 - [ ] Per keyboard: fn/🌐 on the built-in keyboard; on the mechanical
   keyboard (different layout, no fn/🌐), a spare key that macOS does nothing
-  with.
+  with. Not done: picking a keyboard by device needs Input Monitoring; several keys work instead.
 
 ### Screenshot OCR
-- [ ] OCR for screenshots. Needed a lot.
-- Today: Vision OCR is in the code (`Screenshot/TextRecognizer.swift`), used
-  for naming, search tags, copying text and hiding sensitive text. Check
-  whether it works and is easy to reach, then fill the gaps.
+- [x] OCR for screenshots. Needed a lot.
+- Today: Capture Text (⌃⌥⇧T) copies text and QR codes from any region, in any
+  language Vision supports. The clothesline's and the editor's Copy Text use
+  the same path (`Screenshot/TextRecognizer.swift`, `Screenshot/OCRText.swift`).
+  Not yet checked on screen.
 
 ### Better clipboard manager
-- [ ] Better designed clipboard manager.
+- [x] Better designed clipboard manager.
+- Today: a list with a preview beside it, thumbnails, type filters, search,
+  pins, ⌘1–9 paste, and plain-text paste with Shift-Return (`Clipboard/`).
+  Not yet checked on screen.
 
 ### Optimiser
-- [ ] Faster, smarter, automated; it should just work in the background.
-- [ ] Statistics that show it is doing work and how much it saves.
-- Today: there is a savings ledger and summary
-  (`Optimiser/Dashboard/SavingsSummary.swift`).
+- [x] Faster, smarter, automated; it should just work in the background.
+- [x] Statistics that show it is doing work and how much it saves.
+- Today: files go through a bounded background queue
+  (`Optimiser/Service/OptimiserQueue.swift`), it catches up on files from the
+  last week after it was off, and its page shows statistics
+  (`Optimiser/Dashboard/OptimiserStats.swift`, `SavingsSummary.swift`).
 
 ### Emoji and symbol search
 - [ ] Extremely fast emoji search.

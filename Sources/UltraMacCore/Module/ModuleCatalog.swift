@@ -114,7 +114,7 @@ public enum ModuleCatalog {
         id: clipboardID,
         name: "Clipboard History",
         symbol: "doc.on.clipboard",
-        summary: "Remembers copied text, rich text, images and files. Search and paste them back.",
+        summary: "Remembers copied text, rich text, images and files. Preview, search and paste them back, or as plain text.",
         category: .fun,
         enabledByDefault: true,
         factory: { environment in
@@ -128,7 +128,7 @@ public enum ModuleCatalog {
         id: screenshotID,
         name: "Screenshots",
         symbol: "camera.viewfinder",
-        summary: "Capture regions, windows, full screens or scrolling areas, with crosshair guides, annotation, text recognition and color picking.",
+        summary: "Capture regions, windows, full screens or scrolling areas. Annotate, style with backgrounds and frames, and copy text or QR codes.",
         category: .fun,
         enabledByDefault: true,
         factory: { environment in
@@ -142,7 +142,7 @@ public enum ModuleCatalog {
         id: optimiserID,
         name: "Optimiser",
         symbol: "arrow.down.right.and.arrow.up.left.circle",
-        summary: "Shrinks, converts and cleans images that land in folders you choose, in the background.",
+        summary: "Shrinks, converts and cleans images that land in folders you choose, in the background, and shows what it saved.",
         category: .files,
         enabledByDefault: true,
         factory: { _ in OptimiserModule() }

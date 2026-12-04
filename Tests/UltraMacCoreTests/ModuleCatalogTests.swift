@@ -97,6 +97,19 @@ struct ModuleCatalogTests {
         #expect(module.id == "poke")
     }
 
+    @Test func testSummariesDescribeThePresentFeatures() throws {
+        let screenshots = try #require(ModuleCatalog.entry(id: "screenshot"))
+        #expect(screenshots.summary.contains("style with backgrounds and frames"))
+        #expect(screenshots.summary.contains("copy text or QR codes"))
+
+        let clipboard = try #require(ModuleCatalog.entry(id: "clipboard"))
+        #expect(clipboard.summary.contains("Preview"))
+        #expect(clipboard.summary.contains("plain text"))
+
+        let optimiser = try #require(ModuleCatalog.entry(id: "optimiser"))
+        #expect(optimiser.summary.contains("shows what it saved"))
+    }
+
     @Test func testUnknownIDReturnsNil() {
         #expect(ModuleCatalog.entry(id: "nope") == nil)
     }

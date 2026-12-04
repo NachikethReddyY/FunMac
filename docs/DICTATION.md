@@ -14,7 +14,7 @@ formatted text is typed into the app in front.
 ## Pipeline
 
 ```
-key: hold, or press twice for hands-free (fn/🌐, or right ⌘/⌥/⌃)
+keys: hold, or press twice for hands-free (fn/🌐, right ⌘/⌥/⌃, F1–F20, Help, Clear, §)
   → the chosen microphone, read through Core Audio, 16 kHz mono, in memory
   → optional noise removal (LocalVQE), then silence filtering (Silero)
   → speech: Parakeet v3/v2 (FluidAudio) | Apple SpeechAnalyzer | OpenAI-compatible endpoint
@@ -24,6 +24,10 @@ key: hold, or press twice for hands-free (fn/🌐, or right ⌘/⌥/⌃)
   → style for the app or website, then dictionary and snippets
   → paste, restore the clipboard, save text to history
 ```
+
+Several keys can be active at once, and each has its own action: dictate,
+dictate in a chosen style, or edit the selection by voice. For example, fn on
+the built-in keyboard and F13 on a keyboard without fn.
 
 Code is in `Sources/UltraMacCore/Dictation/`.
 
