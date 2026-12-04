@@ -77,6 +77,8 @@ public final class SpellingGrammarChecker: WritingChecking {
             spellChecker.ignoreWord(issue.flagged, inSpellDocumentWithTag: tag)
         case .grammar:
             ignoredGrammar.insert(Self.ignoreKey(issue))
+            // Only the macOS 27 SDK declares this; older ones keep the ignore for the session.
+            #if compiler(>=6.4)
             if #available(macOS 27.0, *), let sentence = issue.sentence,
                issue.span.location >= sentence.location, issue.span.end <= sentence.end,
                TextEdits.substring(text, issue.span) == issue.flagged,
@@ -84,6 +86,7 @@ public final class SpellingGrammarChecker: WritingChecking {
                 spellChecker.ignoreGrammarRange(issue.span.shifted(by: -sentence.location).nsRange,
                                                 inSentence: words, inSpellDocumentWithTag: tag)
             }
+            #endif
         }
     }
 
@@ -121,9 +124,11 @@ public final class SpellingGrammarChecker: WritingChecking {
     /// One background request; nil when it takes longer than `timeout`.
     private func request(_ text: String, complete: Bool, timeout: Duration) async -> Found? {
         var options: [NSSpellChecker.OptionKey: Any] = [:]
+        #if compiler(>=6.4)
         if complete, #available(macOS 27.0, *) {
             options[.waitForAllGrammarCheckingResultsKey] = true
         }
+        #endif
         let types: NSTextCheckingResult.CheckingType = [.spelling, .grammar]
         let tag = tag
         return await withCheckedContinuation { (continuation: CheckedContinuation<Found?, Never>) in
