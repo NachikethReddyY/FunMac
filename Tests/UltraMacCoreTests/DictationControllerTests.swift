@@ -512,7 +512,11 @@ struct DictationControllerTests {
         let harness = Harness(engine: FakeEngine(text: "um hello from the test, stop dictation."))
         harness.recorder.length = 3
         harness.controller.toggle()
-        try? await Task.sleep(for: .milliseconds(1400))
+        // The phrase is listened for on a timer, which a busy machine runs late.
+        let deadline = ContinuousClock.now + .seconds(20)
+        while harness.inserter.inserted.isEmpty, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
         await harness.controller.waitForWork()
         #expect(harness.controller.lastResult?.raw == "um hello from the test")
         #expect(harness.inserter.inserted.count == 1)
