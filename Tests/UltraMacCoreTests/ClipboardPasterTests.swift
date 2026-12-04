@@ -80,6 +80,39 @@ struct ClipboardPasterTests {
         #expect(types(reps).contains(ClipboardPolicy.ownWriteType))
     }
 
+    // MARK: plain text
+
+    private func plain(_ payload: ClipboardPayload, images: ClipboardImageStore? = nil) -> [(type: String, data: Data)] {
+        ClipboardPaster.representations(for: item(payload), imageStore: images ?? imageStore(), asPlainText: true)
+    }
+
+    @Test func testPlainRichTextWritesOnlyTheString() {
+        let reps = plain(.richText(rtf: Data("{\\rtf1 hi}".utf8), plain: "hi"))
+        #expect(types(reps) == [PasteboardType.string, ClipboardPolicy.ownWriteType])
+        #expect(reps.first?.data == Data("hi".utf8))
+    }
+
+    @Test func testPlainFilesWriteTheirPathsOnePerLine() {
+        let reps = plain(.files([URL(fileURLWithPath: "/tmp/a.txt"), URL(fileURLWithPath: "/tmp/b c.txt")]))
+        #expect(types(reps) == [PasteboardType.string, ClipboardPolicy.ownWriteType])
+        #expect(reps.first?.data == Data("/tmp/a.txt\n/tmp/b c.txt".utf8))
+    }
+
+    @Test func testPlainTextIgnoresImages() throws {
+        let images = imageStore()
+        let name = try images.writePNG(Data([1, 2]))
+        let reps = plain(.image(fileName: name, width: 1, height: 1), images: images)
+        #expect(types(reps) == [PasteboardType.png, ClipboardPolicy.ownWriteType])
+    }
+
+    @Test func testPlainPasteWritesAndPostsCommandV() {
+        let recorder = Recorder()
+        let paste = paster(trusted: true, images: imageStore(), recorder: recorder)
+        _ = paste.paste(item(.richText(rtf: Data([1]), plain: "hi")), asPlainText: true)
+        #expect(recorder.written.first.map(types) == [PasteboardType.string, ClipboardPolicy.ownWriteType])
+        #expect(recorder.keys.count == 1)
+    }
+
     // MARK: paste behaviour
 
     @Test func testTrustedPasteWritesThenPostsCommandV() {

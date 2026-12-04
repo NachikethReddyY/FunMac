@@ -60,14 +60,28 @@ public final class ClipboardStore {
     }
 
     /// Items matching `query` (case-insensitive substring of content, file
-    /// names and source app), pinned first, then most recently used.
-    public func items(matching query: String = "", limit: Int = 200, offset: Int = 0) throws -> [ClipboardItem] {
+    /// names and source app), pinned first, then most recently used. `kinds`
+    /// limits the result to those kinds (nil means any), `pinnedOnly` to pinned
+    /// items. Both apply before `limit`.
+    public func items(
+        matching query: String = "",
+        kinds: Set<ClipboardItemKind>? = nil,
+        pinnedOnly: Bool = false,
+        limit: Int = 200,
+        offset: Int = 0
+    ) throws -> [ClipboardItem] {
         try pool.read { db in
             var request = ClipboardRow
                 .order(ClipboardRow.Columns.pinned.desc, ClipboardRow.Columns.lastUsedAt.desc)
             let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 request = request.filter(sql: "searchText LIKE ? ESCAPE '\\'", arguments: [Self.likePattern(trimmed)])
+            }
+            if let kinds {
+                request = request.filter(kinds.map(\.rawValue).contains(ClipboardRow.Columns.kind))
+            }
+            if pinnedOnly {
+                request = request.filter(ClipboardRow.Columns.pinned == true)
             }
             return try request.limit(limit, offset: offset).fetchAll(db).compactMap { try? $0.item() }
         }
@@ -158,6 +172,7 @@ private struct ClipboardRow: Codable, FetchableRecord, PersistableRecord {
     static let databaseTableName = "clipboard_items"
 
     enum Columns {
+        static let kind = Column("kind")
         static let lastUsedAt = Column("lastUsedAt")
         static let pinned = Column("pinned")
         static let imageFileName = Column("imageFileName")
