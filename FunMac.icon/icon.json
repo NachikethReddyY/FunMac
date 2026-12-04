@@ -1,10 +1,23 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "display-p3:0.11721,0.11721,0.11721,1.00000",
-      "extended-gray:0.00000,1.00000"
-    ]
-  },
+  "fill-specializations" : [
+    {
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.08684,0.20486,0.38222,1.00000",
+          "extended-srgb:0.00000,0.53333,1.00000,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.08684,0.20486,0.38222,1.00000",
+          "display-p3:0.12374,0.29191,0.54465,1.00000"
+        ]
+      }
+    }
+  ],
   "groups" : [
     {
       "layers" : [

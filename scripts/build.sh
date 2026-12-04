@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds one app bundle into build/.
-#   scripts/build.sh release   FunMac.app      black icon, com.funmac.app
-#   scripts/build.sh dev       FunMac-Dev.app  blue icon,  com.funmac.app.dev
+#   scripts/build.sh release   UltraMac.app      black icon, com.funmac.app
+#   scripts/build.sh dev       UltraMac-Dev.app  blue icon,  com.funmac.app.dev
 # Each variant has its own bundle id, so macOS keeps their permissions separate.
 set -euo pipefail
 
@@ -11,10 +11,10 @@ cd "$ROOT_DIR"
 
 case "$VARIANT" in
   release)
-    APP_NAME="FunMac"; DISPLAY_NAME="FunMac"
+    APP_NAME="UltraMac"; DISPLAY_NAME="Ultra Mac"
     BUNDLE_ID="com.funmac.app"; ICON_BUNDLE="FunMac.icon" ;;
   dev)
-    APP_NAME="FunMac-Dev"; DISPLAY_NAME="FunMac Dev"
+    APP_NAME="UltraMac-Dev"; DISPLAY_NAME="Ultra Mac Dev"
     BUNDLE_ID="com.funmac.app.dev"; ICON_BUNDLE="FunMac-Dev.icon" ;;
   *)
     echo "Unknown variant '$VARIANT'. Use release or dev." >&2
@@ -38,7 +38,18 @@ swift build -c release
 APP_DIR="$ROOT_DIR/build/$APP_NAME.app"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS"
-cp ".build/release/FunMac" "$APP_DIR/Contents/MacOS/$APP_NAME"
+cp ".build/release/UltraMac" "$APP_DIR/Contents/MacOS/$APP_NAME"
+# llama.cpp (runs S1-mini) is a dynamic framework, so it travels inside the app.
+mkdir -p "$APP_DIR/Contents/Frameworks"
+cp -R .build/release/llama.framework "$APP_DIR/Contents/Frameworks/"
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP_DIR/Contents/MacOS/$APP_NAME" 2>/dev/null
+
+# Resource bundles of package dependencies (FluidAudio), when there are any.
+for bundle in .build/release/*.bundle; do
+  [ -e "$bundle" ] || continue
+  mkdir -p "$APP_DIR/Contents/Resources"
+  cp -R "$bundle" "$APP_DIR/Contents/Resources/"
+done
 cp Resources/Info.plist "$APP_DIR/Contents/Info.plist"
 PLIST="$APP_DIR/Contents/Info.plist"
 /usr/libexec/PlistBuddy \
@@ -66,5 +77,7 @@ cp "$ICON_OUT/Assets.car" "$ICON_OUT/$ICON_NAME.icns" "$APP_DIR/Contents/Resourc
   -c "Add :CFBundleIconName string $ICON_NAME" \
   "$PLIST"
 
+# Nested code is signed before the app that contains it.
+codesign --sign "$SIGN_IDENTITY" --force "$APP_DIR/Contents/Frameworks/llama.framework"
 codesign --sign "$SIGN_IDENTITY" --force "$APP_DIR"
 echo "Built $APP_DIR (signed: $SIGN_IDENTITY)"

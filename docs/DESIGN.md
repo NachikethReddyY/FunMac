@@ -1,4 +1,4 @@
-# FunMac design (draft v0.2)
+# Ultra Mac design (draft v0.2)
 
 Status: draft for review. Items marked **[my call]** are proposals, not
 decisions. Items marked **[open]** need an answer from the owner.
@@ -9,7 +9,7 @@ Make the Mac fun again. Rather than many mini apps, one hub app that
 hosts many mini-apps ("modules"). It lives in the menu bar, opens as a
 small panel, and expands into a full desktop-style environment.
 
-**Core idea (confirmed by owner):** FunMac is a set of small, tiny
+**Core idea (confirmed by owner):** Ultra Mac is a set of small, tiny
 **actions** that enhance the Mac experience and make it fun again. It is
 *not* a replacement for full apps. Each feature is one small thing you
 trigger (menu bar click or shortcut) and something happens on screen.
@@ -24,11 +24,11 @@ More will follow, so adding one must be cheap.
 What it does well, and what we learn from it:
 
 - **One icon, many features.** A dozen paid-app jobs behind one menu bar
-  item. This is the model FunMac follows.
+  item. This is the model Ultra Mac follows.
 - **Install only what you use.** Features can be installed or
   uninstalled; uninstalled features stop loading and vanish from the UI.
   Settings are kept if reinstalled. Presets bundle common choices.
-  FunMac borrows this idea: modules are opt-in.
+  Ultra Mac borrows this idea: modules are opt-in.
 - **Permissions asked lazily.** Setup requests only what the chosen
   features need.
 - **Local-first.** No account, no telemetry.
@@ -38,11 +38,11 @@ What it does well, and what we learn from it:
 - **Distribution.** Developer ID signed, notarized, Homebrew cask, DMG.
 
 Differences: Vorssaint is a *utility* toolkit (volume, windows, system
-monitor). FunMac is about *fun*: small toys, glanceable widgets and
+monitor). Ultra Mac is about *fun*: small toys, glanceable widgets and
 desktop decoration. Different feel, same shell idea.
 
 **License note:** Vorssaint is GPL-3.0. We study its ideas but do **not**
-copy its code. FunMac is written from scratch. **[my call]**
+copy its code. Ultra Mac is written from scratch. **[my call]**
 
 ## 3. Goals / non-goals / anti-goals
 
@@ -64,11 +64,11 @@ Anti-goals (failure even if it "works")
 ## 4. Experience
 
 ```
- menu bar:  [ ... ]  [ FunMac icon ]  [ wifi ] [ clock ]
+ menu bar:  [ ... ]  [ Ultra Mac icon ]  [ wifi ] [ clock ]
                           |
                 click     v
               +----------------------+
-              |  FunMac        [ ⤢ ] |   <- ⤢ expands to window
+              |  Ultra Mac        [ ⤢ ] |   <- ⤢ expands to window
               |----------------------|
               |  [pet]  [timer] [fx] |   module tiles (SF Symbols)
               |  [notes][wall]  [+]  |
@@ -76,7 +76,7 @@ Anti-goals (failure even if it "works")
                           |
                 expand    v
    +---------------------------------------------------+
-   | ● ● ●   FunMac                                    |
+   | ● ● ●   Ultra Mac                                    |
    |---------+-----------------------------------------|
    | Home    |                                         |
    | Pet     |        selected module's full UI        |
@@ -112,7 +112,7 @@ C. **Electron/Tauri.** Cross-platform, but heavy and not native-feeling;
 **Pick: B.** **[my call]**
 
 Project format: **Swift Package + a small `build.sh` that wraps the
-executable into `FunMac.app`**, plus an Xcode project generated or added
+executable into `UltraMac.app`**, plus an Xcode project generated or added
 later when Xcode is installed. Reason: builds from the terminal, is
 diff-friendly, and does not depend on a GUI. **[my call]** If you prefer
 a plain Xcode project from day one, say so.
@@ -120,9 +120,9 @@ a plain Xcode project from day one, say so.
 ## 6. Architecture
 
 ```
-FunMac/
+Ultra Mac/
   Package.swift
-  Sources/FunMac/
+  Sources/Ultra Mac/
     App/        AppDelegate, StatusItemController, PanelController,
                 MainWindowController
     Core/       Module protocol, ModuleRegistry, Settings (UserDefaults),
@@ -202,8 +202,8 @@ Answered
 1. Install Xcode from the App Store; open once and accept the license.
 2. `xcode-select --install` (command line tools).
 3. Install Homebrew, then `brew install gh git`; `gh auth login`.
-4. `gh repo clone <you>/FunMac`
-5. When the code exists: `./scripts/build.sh && open build/FunMac.app`
+4. `gh repo clone NachikethReddyY/Ultra-Mac`
+5. When the code exists: `./scripts/build.sh && open build/UltraMac.app`
 
 (Swift toolchain ships with Xcode. No other dependencies planned.)
 
