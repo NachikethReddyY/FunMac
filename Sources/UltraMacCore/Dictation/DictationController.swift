@@ -211,7 +211,9 @@ public final class DictationController {
     public private(set) var cancelArmed = false
     /// How long a recording runs before cancelling it asks first.
     static let longRecording: Double = 10
-    static let confirmWindow: Duration = .seconds(3)
+    static let defaultConfirmWindow: Duration = .seconds(3)
+    /// How long the second press is waited for. Tests lengthen it.
+    var confirmWindow = DictationController.defaultConfirmWindow
     /// Seconds between listens for the stop phrase.
     static let phraseInterval: TimeInterval = 1
     /// Seconds a device may take to send its first sound.
@@ -913,8 +915,8 @@ public final class DictationController {
         }
         cancelArmed = true
         disarm?.cancel()
-        disarm = Task { [weak self] in
-            try? await Task.sleep(for: Self.confirmWindow)
+        disarm = Task { [weak self, confirmWindow] in
+            try? await Task.sleep(for: confirmWindow)
             if !Task.isCancelled { self?.cancelArmed = false }
         }
     }

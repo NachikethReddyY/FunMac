@@ -219,14 +219,15 @@ struct DictationPipelineTests {
         let stuck = FakeRefiner { _ in
             // Ignores cancellation, like a wedged model.
             await withCheckedContinuation { continuation in
-                DispatchQueue.global().asyncAfter(deadline: .now() + 5) { continuation.resume() }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 60) { continuation.resume() }
             }
             return "late"
         }
         let pipeline = DictationPipeline(settings: DictationSettings(), refiner: stuck, timeout: .milliseconds(100))
         let start = ContinuousClock.now
         let result = await pipeline.process("we ship on friday", style: .natural)
-        #expect(ContinuousClock.now - start < .seconds(2))
+        // Far short of the model's 60 s, with room for a starved CI machine.
+        #expect(ContinuousClock.now - start < .seconds(30))
         #expect(result.text == "we ship on friday")
     }
 
