@@ -191,7 +191,7 @@ final class DictationHUD {
     }
 }
 
-/// The dark surface every state of the recorder sits on: Liquid Glass where
+/// The smoked-glass surface every state of the recorder sits on: Liquid Glass where
 /// the system has it, and solid when Reduce Transparency is on.
 private struct Glass<S: InsettableShape>: ViewModifier {
     let shape: S
@@ -205,22 +205,38 @@ private struct Glass<S: InsettableShape>: ViewModifier {
                 content.background { shape.fill(Color(white: 0.1)) }
                     .overlay(shape.strokeBorder(.white.opacity(0.3), lineWidth: 1))
             } else if #available(macOS 26.0, *) {
-                // The shade keeps white text readable over bright windows.
-                content.background { shape.fill(.black.opacity(0.62)) }
+                // A light shade keeps white text readable over bright windows
+                // while what is behind still shows through. The lift and rim
+                // keep the shape visible on black.
+                content.background { shape.fill(.black.opacity(0.22)) }
+                    .background { shape.fill(.white.opacity(0.06)) }
                     .glassEffect(.regular, in: shape)
+                    .overlay { rim }
             } else {
                 content
                     .background {
                         shape.fill(.ultraThinMaterial)
-                        shape.fill(Color(white: 0.09).opacity(0.92))
+                        shape.fill(Color(white: 0.09).opacity(0.5))
                     }
-                    .overlay(shape.strokeBorder(.white.opacity(0.15), lineWidth: 1))
+                    .overlay { rim }
             }
         }
         .overlay {
             if contrast == .increased { shape.strokeBorder(.white.opacity(0.8), lineWidth: 1) }
         }
         .shadow(color: .black.opacity(0.3), radius: 9, y: 4)
+    }
+
+    /// Light catching the edge: brightest on top, fainter underneath.
+    private var rim: some View {
+        shape.strokeBorder(
+            LinearGradient(
+                colors: [.white.opacity(0.5), .white.opacity(0.14), .white.opacity(0.28)],
+                startPoint: .top, endPoint: .bottom
+            ),
+            lineWidth: 1
+        )
+        .allowsHitTesting(false)
     }
 }
 
