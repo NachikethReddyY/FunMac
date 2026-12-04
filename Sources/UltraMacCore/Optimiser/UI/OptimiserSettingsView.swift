@@ -7,28 +7,51 @@ struct OptimiserSettingsView: View {
     let service: OptimiserService
 
     var body: some View {
-        savings
+        if service.settings.rules.isEmpty { welcome }
+        if !service.settings.rules.isEmpty || !service.recent.isEmpty { savings }
         OptimiserRulesView(service: service)
         recent
     }
 
+    private var welcome: some View {
+        Section {
+            Text("Ultra Mac shrinks images in folders you choose, as they arrive.")
+            HStack {
+                Button("Add Screenshots Folder", action: addScreenshotsFolder)
+                    .help((ScreenshotSettings.saveFolder().path as NSString).abbreviatingWithTildeInPath)
+                Button("Add Folder…") { OptimiserRulesView.addFolder(to: service) }
+            }
+        } footer: {
+            Text("Optimised images replace the originals. No copy is kept.")
+        }
+    }
+
+    private func addScreenshotsFolder() {
+        service.settings.upsert(FolderRule(
+            folderPath: ScreenshotSettings.saveFolder().path,
+            automations: [Automation(name: "Optimise", steps: [.optimise(.nearLossless)])]
+        ))
+    }
+
     private var savings: some View {
+        let stats = OptimiserStats.from(service.recent, now: Date(), calendar: .current)
         let summary = SavingsSummary.from(service.recent, now: Date(), calendar: .current)
+        let skipped = service.skipCounts.filter { $0.value > 0 }.sorted {
+            $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue
+        }
         return Section("Savings") {
+            HStack(alignment: .top) {
+                figure(Self.bytes(stats.bytesSaved), "Saved")
+                figure(stats.filesOptimised.formatted(), "Files")
+                figure(Self.percent(stats.averageReduction), "Average")
+                figure(Self.bytes(stats.thisWeek), "This week", detail: Self.comparison(stats))
+            }
+            LabeledContent("Status", value: service.status)
             Toggle(isOn: Binding(get: { service.settings.isPaused }, set: { service.setPaused($0) })) {
                 Text("Pause optimising")
                 if let notice = service.notice { Text(notice) }
             }
-            LabeledContent("Saved in total") {
-                Text("\(Self.bytes(summary.totalBytesSaved)), \(Self.percent(SavingsSummary.percentSaved(service.recent))) of the original size")
-            }
-            LabeledContent("Today", value: Self.bytes(summary.savedToday))
-            LabeledContent("Last 7 days", value: Self.bytes(summary.savedLast7Days))
-            LabeledContent(
-                "Files",
-                value: "\(summary.filesReplaced) replaced, \(summary.filesKeptLarger) kept, \(summary.filesFailed) failed"
-            )
-            if summary.totalBytesSaved > 0 {
+            if summary.byDay.contains(where: { $0.bytesSaved > 0 }) {
                 Chart(summary.byDay) { item in
                     BarMark(
                         x: .value("Day", item.day, unit: .day),
@@ -44,7 +67,62 @@ struct OptimiserSettingsView: View {
                 .frame(height: 140)
                 .accessibilityLabel("Bytes saved on each of the last 14 days")
             }
+            if !stats.byFolder.isEmpty {
+                Text("By folder").font(.headline)
+                ForEach(stats.byFolder) { folder in
+                    LabeledContent {
+                        Text(Self.bytes(folder.bytesSaved)).monospacedDigit()
+                    } label: {
+                        Text((folder.folder as NSString).lastPathComponent)
+                        Text(folder.files == 1 ? "1 file" : "\(folder.files) files")
+                    }
+                    .help((folder.folder as NSString).abbreviatingWithTildeInPath)
+                }
+            }
+            if let win = stats.biggestWin {
+                LabeledContent("Biggest win") {
+                    Text("\(win.fileName), \(Self.bytes(win.bytesBefore)) → \(Self.bytes(win.bytesAfter))")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            if stats.timeSpent > 0 {
+                LabeledContent("Time spent", value: Self.duration(stats.timeSpent))
+            }
+            if !skipped.isEmpty {
+                DisclosureGroup("Left alone") {
+                    ForEach(skipped, id: \.key) { reason, count in
+                        LabeledContent(Self.sentence(reason.message), value: count.formatted())
+                    }
+                }
+            }
         }
+    }
+
+    private func figure(_ value: String, _ caption: String, detail: String? = nil) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.title2).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text(caption).font(.caption).foregroundStyle(.secondary)
+            if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private static func comparison(_ stats: OptimiserStats) -> String? {
+        guard let change = stats.weekChange else { return nil }
+        if change == 0 { return "Same as last week" }
+        return "\(change > 0 ? "↑" : "↓") \(percent(abs(change))) on last week"
+    }
+
+    private static func duration(_ seconds: TimeInterval) -> String {
+        if seconds < 1 { return "Less than a second" }
+        return Duration.seconds(seconds.rounded())
+            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2))
+    }
+
+    private static func sentence(_ text: String) -> String {
+        text.prefix(1).uppercased() + text.dropFirst()
     }
 
     private var recent: some View {

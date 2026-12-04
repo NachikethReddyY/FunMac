@@ -144,6 +144,8 @@ public struct FolderRule: Codable, Identifiable, Hashable, Sendable {
     public var maxBytes: Int64?
     /// Ordered. The first enabled automation whose filter matches the file runs.
     public var automations: [Automation]
+    /// When the folder was added. Catching up never touches older files. `nil` in rules saved before this existed.
+    public var createdAt: Date?
 
     public init(
         id: UUID = UUID(),
@@ -154,7 +156,8 @@ public struct FolderRule: Codable, Identifiable, Hashable, Sendable {
         maxFilesPerBurst: Int = 25,
         minBytes: Int64? = nil,
         maxBytes: Int64? = nil,
-        automations: [Automation] = []
+        automations: [Automation] = [],
+        createdAt: Date? = Date()
     ) {
         self.id = id
         self.folderPath = folderPath
@@ -165,6 +168,7 @@ public struct FolderRule: Codable, Identifiable, Hashable, Sendable {
         self.minBytes = minBytes
         self.maxBytes = maxBytes
         self.automations = automations
+        self.createdAt = createdAt
     }
 }
 
@@ -268,6 +272,8 @@ public struct SavingsRecord: Codable, Identifiable, Hashable, Sendable {
     public var outcome: Outcome
     /// Failure detail. Empty when the outcome is not `failed`.
     public var detail: String
+    /// How long the work took. `nil` in records written before this was measured.
+    public var durationSeconds: Double?
 
     public init(
         id: UUID = UUID(),
@@ -282,7 +288,8 @@ public struct SavingsRecord: Codable, Identifiable, Hashable, Sendable {
         bytesAfter: Int64,
         engineID: String,
         outcome: Outcome,
-        detail: String = ""
+        detail: String = "",
+        durationSeconds: Double? = nil
     ) {
         self.id = id
         self.date = date
@@ -297,6 +304,7 @@ public struct SavingsRecord: Codable, Identifiable, Hashable, Sendable {
         self.engineID = engineID
         self.outcome = outcome
         self.detail = detail
+        self.durationSeconds = durationSeconds
     }
 
     /// Bytes saved by this record. Zero or negative when nothing was saved.

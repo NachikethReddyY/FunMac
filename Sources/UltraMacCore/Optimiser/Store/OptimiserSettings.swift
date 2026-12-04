@@ -7,6 +7,8 @@ import Observation
 public final class OptimiserSettings {
     public static let rulesKey = "funmac.optimiser.rules"
     public static let pausedKey = "funmac.optimiser.paused"
+    public static let eventIDsKey = "funmac.optimiser.eventIDs"
+    public static let skipCountsKey = "funmac.optimiser.skipCounts"
 
     public private(set) var rules: [FolderRule]
     public private(set) var isPaused: Bool
@@ -49,6 +51,41 @@ public final class OptimiserSettings {
         isPaused = paused
         defaults.set(paused, forKey: Self.pausedKey)
         onChange?()
+    }
+
+    // The service's own bookkeeping. Saving it does not change which folders are watched.
+
+    /// The last file system event handled for each rule, to catch up from.
+    var eventIDs: [UUID: UInt64] {
+        get {
+            let stored = defaults.dictionary(forKey: Self.eventIDsKey) ?? [:]
+            return Dictionary(uniqueKeysWithValues: stored.compactMap { key, value in
+                guard let id = UUID(uuidString: key), let number = value as? NSNumber else { return nil }
+                return (id, number.uint64Value)
+            })
+        }
+        set {
+            defaults.set(
+                Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.uuidString, NSNumber(value: $0.value)) }),
+                forKey: Self.eventIDsKey
+            )
+        }
+    }
+
+    var skipCounts: [SkipReason: Int] {
+        get {
+            let stored = defaults.dictionary(forKey: Self.skipCountsKey) ?? [:]
+            return Dictionary(uniqueKeysWithValues: stored.compactMap { key, value in
+                guard let reason = SkipReason(rawValue: key), let count = value as? Int else { return nil }
+                return (reason, count)
+            })
+        }
+        set {
+            defaults.set(
+                Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.rawValue, $0.value) }),
+                forKey: Self.skipCountsKey
+            )
+        }
     }
 
     private func save() {

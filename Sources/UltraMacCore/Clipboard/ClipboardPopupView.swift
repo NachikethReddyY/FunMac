@@ -1,168 +1,131 @@
 import SwiftUI
 
-/// The searchable history list. Keyboard: arrows move, Return pastes,
-/// Command+Delete removes, Escape closes. Pin and delete are also in the
-/// row's context menu.
+/// The searchable history: a list on the left, the highlighted item on the
+/// right. Keys are handled by the panel (`ClipboardKeyCommand`).
 struct ClipboardPopupView: View {
-    let store: ClipboardStore
-    let paste: (ClipboardItem) -> Void
-    let close: () -> Void
-
-    @State private var query = ""
-    @State private var items: [ClipboardItem] = []
-    @State private var selection = ClipboardSelection(count: 0)
-    @FocusState private var searchFocused: Bool
+    @Bindable var model: ClipboardPanelModel
 
     var body: some View {
-        VStack(spacing: 8) {
-            TextField("Search Clipboard", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .focused($searchFocused)
-                .onSubmit(pasteSelected)
-                .onChange(of: query) { reload(resetSelection: true) }
-
-            if items.isEmpty {
-                Group {
-                    if query.isEmpty {
-                        ContentUnavailableView("Nothing Copied Yet", systemImage: "doc.on.clipboard")
-                    } else {
-                        ContentUnavailableView.search(text: query)
-                    }
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                ClipboardSearchField(model: model)
+                Picker("Show", selection: $model.filter) {
+                    ForEach(ClipboardFilter.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollViewReader { scroller in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                                row(item, isSelected: index == selection.index)
-                                    .onTapGesture {
-                                        selection.select(index: index)
-                                        pasteSelected()
-                                    }
-                                    .accessibilityAddTraits(index == selection.index ? [.isButton, .isSelected] : .isButton)
-                                    .accessibilityAction {
-                                        selection.select(index: index)
-                                        pasteSelected()
-                                    }
-                            }
-                        }
-                    }
-                    .onChange(of: selection.index) {
-                        if items.indices.contains(selection.index) { scroller.scrollTo(items[selection.index].id) }
-                    }
-                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
             }
 
-            Text("Return to paste · ⌘⌫ to delete · Esc to close")
+            if let selected = model.selectedItem {
+                GeometryReader { geometry in
+                    HStack(spacing: 10) {
+                        list
+                            .frame(width: min(340, max(240, geometry.size.width * 0.42)))
+                        Divider()
+                        ClipboardPreviewView(item: selected, model: model)
+                    }
+                }
+            } else {
+                emptyState
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            Text("↩ Paste   ⇧↩ Paste as Plain Text   ⌘P Pin   ⌘⌫ Delete   esc Close")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .padding(12)
-        .frame(width: 360, height: 420)
-        .onAppear {
-            reload(resetSelection: true)
-            searchFocused = true
-        }
-        .onKeyPress(.upArrow) {
-            selection.moveUp()
-            return .handled
-        }
-        .onKeyPress(.downArrow) {
-            selection.moveDown()
-            return .handled
-        }
-        .onKeyPress(.escape) {
-            close()
-            return .handled
-        }
-        .onKeyPress(.delete) {
-            guard NSEvent.modifierFlags.contains(.command) else { return .ignored }
-            deleteSelected()
-            return .handled
-        }
+        .padding([.horizontal, .bottom], 12)
+        .padding(.top, 4)
+        .frame(minWidth: 560, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
     }
 
-    private func row(_ item: ClipboardItem, isSelected: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon(for: item.kind))
-                .frame(width: 16)
-                .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                .accessibilityHidden(true)
-            Text(preview(item))
-                .lineLimit(2)
-                .truncationMode(.tail)
-            Spacer(minLength: 0)
-            if item.pinned {
-                Image(systemName: "pin.fill")
-                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                    .accessibilityLabel("Pinned")
+    @ViewBuilder
+    private var emptyState: some View {
+        if !model.query.isEmpty {
+            ContentUnavailableView.search(text: model.query)
+        } else {
+            switch model.filter {
+            case .all: ContentUnavailableView("Nothing Copied Yet", systemImage: "doc.on.clipboard")
+            case .text: ContentUnavailableView("No Text", systemImage: "text.alignleft")
+            case .images: ContentUnavailableView("No Images", systemImage: "photo")
+            case .files: ContentUnavailableView("No Files", systemImage: "doc")
+            case .pinned: ContentUnavailableView("No Pinned Items", systemImage: "pin")
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(isSelected ? Color.white : Color.primary)
-        .background(
-            isSelected ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 6)
+    }
+
+    private var list: some View {
+        ScrollViewReader { scroller in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(rows) { row in
+                        switch row.content {
+                        case .heading(let title):
+                            Text(title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.top, 4)
+                                .accessibilityAddTraits(.isHeader)
+                        case .item(let item, let index):
+                            itemRow(item, index: index)
+                        }
+                    }
+                }
+            }
+            .onChange(of: model.selectedItem?.id) { _, id in
+                if let id { scroller.scrollTo(id.uuidString) }
+            }
+            .onChange(of: model.resetCount) {
+                if let first = rows.first { scroller.scrollTo(first.id, anchor: .top) }
+            }
+        }
+    }
+
+    private func itemRow(_ item: ClipboardItem, index: Int) -> some View {
+        let isSelected = index == model.selection.index
+        return ClipboardRowView(
+            item: item,
+            imageStore: model.imageStore,
+            isSelected: isSelected,
+            quickNumber: index < 9 ? index + 1 : nil
         )
-        .contentShape(Rectangle())
-        .contextMenu {
-            Button("Paste") { paste(item) }
-            Button(item.pinned ? "Unpin" : "Pin") { togglePin(item) }
-            Button("Delete", role: .destructive) { delete(item) }
+        .onTapGesture { model.select(item) }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.paste(item) })
+        .contextMenu { ClipboardCommands(item: item, model: model) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { model.select(item) }
+        .accessibilityAction(named: "Paste") { model.paste(item) }
+    }
+
+    /// Headings and items in one flat list, so the lazy stack only builds what
+    /// is on screen.
+    private var rows: [Row] {
+        var result: [Row] = []
+        var index = 0
+        for section in model.sections {
+            if let title = section.title {
+                result.append(Row(id: "heading-\(title)", content: .heading(title)))
+            }
+            for item in section.items {
+                result.append(Row(id: item.id.uuidString, content: .item(item, index: index)))
+                index += 1
+            }
         }
+        return result
     }
 
-    private func reload(resetSelection: Bool) {
-        items = (try? store.items(matching: query)) ?? []
-        if resetSelection {
-            selection = ClipboardSelection(count: items.count)
-        } else {
-            selection.clamp(toCount: items.count)
+    private struct Row: Identifiable {
+        enum Content {
+            case heading(String)
+            case item(ClipboardItem, index: Int)
         }
-    }
 
-    private func pasteSelected() {
-        guard items.indices.contains(selection.index) else { return }
-        paste(items[selection.index])
-    }
-
-    private func deleteSelected() {
-        guard items.indices.contains(selection.index) else { return }
-        delete(items[selection.index])
-    }
-
-    private func delete(_ item: ClipboardItem) {
-        try? store.delete(id: item.id)
-        reload(resetSelection: false)
-    }
-
-    private func togglePin(_ item: ClipboardItem) {
-        try? store.setPinned(id: item.id, !item.pinned)
-        reload(resetSelection: false)
-    }
-
-    private func icon(for kind: ClipboardItemKind) -> String {
-        switch kind {
-        case .text: "text.alignleft"
-        case .richText: "textformat"
-        case .image: "photo"
-        case .file: "doc"
-        }
-    }
-
-    private func preview(_ item: ClipboardItem) -> String {
-        switch item.payload {
-        case .text(let text):
-            return text
-        case .richText(_, let plain):
-            return plain
-        case .image(_, let width, let height):
-            return "Image \(width)×\(height)"
-        case .files(let urls):
-            return urls.map(\.lastPathComponent).joined(separator: ", ")
-        }
+        let id: String
+        let content: Content
     }
 }

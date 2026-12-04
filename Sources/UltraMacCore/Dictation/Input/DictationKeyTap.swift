@@ -5,7 +5,8 @@ import Foundation
 /// A key event reduced to what dictation needs.
 public enum DictationKeyEvent: Equatable, Sendable {
     case modifier(keyCode: UInt16, flags: UInt64)
-    case key(keyCode: UInt16)
+    case key(keyCode: UInt16, isRepeat: Bool = false)
+    case keyUp(keyCode: UInt16)
     /// The system switched the tap off; key state may have been missed.
     case interrupted
 }
@@ -40,7 +41,7 @@ public protocol DictationKeyTapping: AnyObject {
     func stop()
 }
 
-/// A `CGEventTap` on modifier and key-down events. Needs Accessibility.
+/// A `CGEventTap` on modifier and key events. Needs Accessibility.
 @MainActor
 public final class DictationKeyTap: DictationKeyTapping {
     private var tap: CFMachPort?
@@ -56,6 +57,7 @@ public final class DictationKeyTap: DictationKeyTapping {
         guard AXIsProcessTrusted() else { return false }
         self.handler = handler
         let mask = (CGEventMask(1) << CGEventType.keyDown.rawValue)
+            | (CGEventMask(1) << CGEventType.keyUp.rawValue)
             | (CGEventMask(1) << CGEventType.flagsChanged.rawValue)
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -69,13 +71,14 @@ public final class DictationKeyTap: DictationKeyTapping {
                 let owner = Unmanaged<DictationKeyTap>.fromOpaque(info).takeUnretainedValue()
                 let keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
                 let flags = event.flags.rawValue
+                let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
                 // When the key moved, not when we got round to it: starting the
                 // microphone can hold the main thread long enough to make a
                 // quick tap look like a hold.
                 let time = KeyEventTime.seconds(event.timestamp)
                 // The tap's source is on the main run loop.
                 let swallow = MainActor.assumeIsolated {
-                    owner.receive(type: type, keyCode: keyCode, flags: flags, time: time)
+                    owner.receive(type: type, keyCode: keyCode, flags: flags, isRepeat: isRepeat, time: time)
                 }
                 return swallow ? nil : Unmanaged.passUnretained(event)
             },
@@ -92,7 +95,7 @@ public final class DictationKeyTap: DictationKeyTapping {
         return true
     }
 
-    private func receive(type: CGEventType, keyCode: UInt16, flags: UInt64, time: TimeInterval) -> Bool {
+    private func receive(type: CGEventType, keyCode: UInt16, flags: UInt64, isRepeat: Bool, time: TimeInterval) -> Bool {
         guard let handler else { return false }
         switch type {
         case .flagsChanged:
@@ -100,7 +103,9 @@ public final class DictationKeyTap: DictationKeyTapping {
             _ = handler(.modifier(keyCode: keyCode, flags: flags), time)
             return false
         case .keyDown:
-            return handler(.key(keyCode: keyCode), time)
+            return handler(.key(keyCode: keyCode, isRepeat: isRepeat), time)
+        case .keyUp:
+            return handler(.keyUp(keyCode: keyCode), time)
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             _ = handler(.interrupted, ProcessInfo.processInfo.systemUptime)

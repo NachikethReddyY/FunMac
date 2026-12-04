@@ -2,6 +2,10 @@ import AppKit
 import Darwin
 import UltraMacCore
 
+// `--style` renders images and exits. It comes first, so no cursor code or app UI starts.
+let arguments = Array(CommandLine.arguments.dropFirst())
+if StyleCommand.isStyleInvocation(arguments) { exit(StyleCommand.run(arguments)) }
+
 let cursorHider = SystemCursorHider()
 atexit {
     // WindowServer releases the connection when the process exits. When exit

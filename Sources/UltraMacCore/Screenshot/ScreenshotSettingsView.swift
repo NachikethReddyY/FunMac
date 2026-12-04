@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Settings sections for where captures are saved and how they are taken.
 struct ScreenshotSettingsView: View {
+    var styles: StyleStore
+    var onEditStyles: () -> Void
     var onFolderChange: () -> Void
 
     @State private var crosshair = ScreenshotSettings.crosshairEnabled()
@@ -55,6 +57,19 @@ struct ScreenshotSettingsView: View {
                     ? "Uses the model built into macOS. Nothing leaves this Mac."
                     : status.message)
             }
+        }
+
+        Section("Styling") {
+            Picker("Style after each capture", selection: Binding(
+                get: { styles.autoStyle?.id },
+                set: { styles.setAutoStyle($0) }
+            )) {
+                Text("None").tag(UUID?.none)
+                ForEach(styles.styles) { style in
+                    Text(style.name).tag(UUID?.some(style.id))
+                }
+            }
+            Button("Edit Styles…", action: onEditStyles)
         }
 
         Section("Formats") {

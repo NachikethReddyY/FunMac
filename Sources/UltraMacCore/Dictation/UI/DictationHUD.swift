@@ -16,7 +16,7 @@ final class DictationHUD {
     }
 
     /// Clear space around the pill for its shadow. Clicks pass through it.
-    static let margin: CGFloat = 18
+    static let margin: CGFloat = 22
 
     private let controller: DictationController
     private var panel: Panel?
@@ -205,17 +205,16 @@ private struct Glass<S: InsettableShape>: ViewModifier {
                 content.background { shape.fill(Color(white: 0.1)) }
                     .overlay(shape.strokeBorder(.white.opacity(0.3), lineWidth: 1))
             } else if #available(macOS 26.0, *) {
-                // A light shade keeps white text readable over bright windows
-                // while what is behind still shows through. The lift and rim
-                // keep the shape visible on black.
-                content.background { shape.fill(.black.opacity(0.22)) }
-                    .background { shape.fill(.white.opacity(0.06)) }
-                    .glassEffect(.regular, in: shape)
+                // The shade is part of the glass, so what is behind still
+                // bends through it while white text stays readable.
+                content
+                    .glassEffect(.regular.tint(.black.opacity(0.30)).interactive(), in: shape)
+                    .overlay { highlight }
                     .overlay { rim }
             } else {
                 content
                     .background {
-                        shape.fill(.ultraThinMaterial)
+                        shape.fill(.regularMaterial)
                         shape.fill(Color(white: 0.09).opacity(0.5))
                     }
                     .overlay { rim }
@@ -224,17 +223,24 @@ private struct Glass<S: InsettableShape>: ViewModifier {
         .overlay {
             if contrast == .increased { shape.strokeBorder(.white.opacity(0.8), lineWidth: 1) }
         }
-        .shadow(color: .black.opacity(0.3), radius: 9, y: 4)
+        .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+    }
+
+    /// A soft shine inside the top half.
+    private var highlight: some View {
+        shape.fill(LinearGradient(colors: [.white.opacity(0.18), .clear], startPoint: .top, endPoint: .center))
+            .blendMode(.plusLighter)
+            .allowsHitTesting(false)
     }
 
     /// Light catching the edge: brightest on top, fainter underneath.
     private var rim: some View {
         shape.strokeBorder(
             LinearGradient(
-                colors: [.white.opacity(0.5), .white.opacity(0.14), .white.opacity(0.28)],
+                colors: [.white.opacity(0.65), .white.opacity(0.10), .white.opacity(0.30)],
                 startPoint: .top, endPoint: .bottom
             ),
-            lineWidth: 1
+            lineWidth: 1.5
         )
         .allowsHitTesting(false)
     }

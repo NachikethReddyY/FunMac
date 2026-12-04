@@ -93,7 +93,7 @@ struct DictationHomeView: View {
             } header: {
                 Text("Practice")
             } footer: {
-                Text("Click in the box, then use \(controller.settings.value.trigger == .none ? "your shortcut" : "the dictation key"). Inside Ultra Mac the text appears on a card to copy.")
+                Text("Click in the box, then use \(controller.settings.value.enabledTriggers.isEmpty ? "your shortcut" : "a dictation key"). Inside Ultra Mac the text appears on a card to copy.")
             }
             stats
             Section("Audio File") {
@@ -130,7 +130,7 @@ struct DictationHomeView: View {
 
     private var isSetUp: Bool {
         microphone == .authorized && trusted && controller.modelState == .ready && !needsIntelligence
-            && (controller.settings.value.trigger != .fn || fnKeyFree)
+            && (!controller.settings.value.usesFn || fnKeyFree)
     }
 
     private var setup: some View {
@@ -153,7 +153,7 @@ struct DictationHomeView: View {
                     Button("Open System Settings…") { open("x-apple.systempreferences:com.apple.Siri-Settings.extension") }
                 }
             }
-            if controller.settings.value.trigger == .fn, !fnKeyFree {
+            if controller.settings.value.usesFn, !fnKeyFree {
                 step("🌐 key", "Set “Press 🌐 key to” to “Do Nothing”, so macOS does not also react.") {
                     Button("Open Keyboard Settings…") { open("x-apple.systempreferences:com.apple.Keyboard-Settings.extension") }
                 }
@@ -176,13 +176,14 @@ struct DictationHomeView: View {
 
     private var usage: String {
         let settings = controller.settings.value
-        if settings.trigger == .none {
-            return "Choose a dictation key or record a shortcut under Settings above."
+        let keys = settings.enabledTriggers.map(\.input.title)
+        if keys.isEmpty {
+            return "Add a dictation key or record a shortcut under Settings above."
         }
-        var text = "Hold \(settings.trigger.title), speak, and let go."
+        var text = "Hold \(keys.formatted(.list(type: .or))), speak, and let go."
         if settings.doubleTapHandsFree { text += " Press it twice to talk hands-free, then once to insert." }
         text += " Escape cancels."
-        if controller.isRunning, !controller.isKeyArmed { text += " The key works once Accessibility is allowed." }
+        if controller.isRunning, !controller.isKeyArmed { text += " Dictation keys work once Accessibility is allowed." }
         return text
     }
 
@@ -337,20 +338,31 @@ struct CloudEndpointFields: View {
     }
 }
 
-// MARK: - Dictation key
+// MARK: - Dictation keys
 
 /// How dictation starts and where its text goes.
 struct DictationKeySection: View {
     let store: DictationSettingsStore
 
+    @State private var addingKey = false
+
     var body: some View {
-        Section("Dictation Key") {
-            Picker("Key", selection: store.binding(\.trigger)) {
-                ForEach(TriggerKey.allCases) { Text($0.title).tag($0) }
+        Section {
+            if store.value.triggers.isEmpty {
+                Text("No dictation keys").foregroundStyle(.secondary)
             }
+            ForEach(store.value.triggers) { binding in
+                TriggerRow(store: store, binding: binding)
+            }
+            Button("Add Key…") { addingKey = true }
+                .sheet(isPresented: $addingKey) { AddTriggerSheet(store: store) }
             Toggle("Press twice for hands-free", isOn: store.binding(\.doubleTapHandsFree))
-                .disabled(store.value.trigger == .none)
+                .disabled(store.value.enabledTriggers.isEmpty)
             Toggle("Play start and stop sounds", isOn: store.binding(\.sounds))
+        } header: {
+            Text("Dictation Keys")
+        } footer: {
+            Text("Use fn/🌐 on the built-in keyboard and a spare key such as F13 on another keyboard. Keyboards with layers (QMK, VIA) can send F13–F20 from any layer.")
         }
         Section("Inserting Text") {
             Picker("Insert by", selection: store.binding(\.insertion)) {
@@ -363,5 +375,139 @@ struct DictationKeySection: View {
                 Text("If you move while dictating, the text goes to the field you are in. With no field, it is copied.")
             }
         }
+    }
+}
+
+/// One dictation key: what it does, whether it is on, and its removal.
+private struct TriggerRow: View {
+    let store: DictationSettingsStore
+    let binding: TriggerBinding
+
+    private func value<T>(_ path: WritableKeyPath<TriggerBinding, T>) -> Binding<T> {
+        Binding(
+            get: { (store.value.triggers.first { $0.id == binding.id } ?? binding)[keyPath: path] },
+            set: { new in
+                guard let index = store.value.triggers.firstIndex(where: { $0.id == binding.id }) else { return }
+                store.value.triggers[index][keyPath: path] = new
+            }
+        )
+    }
+
+    private var missingStyle: Bool {
+        guard let id = binding.layer.styleID else { return false }
+        return !store.value.styles.contains { $0.id == id }
+    }
+
+    var body: some View {
+        HStack {
+            Text(binding.input.title)
+            Spacer()
+            Picker("Action for \(binding.input.title)", selection: value(\.layer)) {
+                Text("Dictate").tag(TriggerLayer.dictate)
+                ForEach(store.value.styles) { style in
+                    Text("Dictate as \(style.name)").tag(TriggerLayer.style(id: style.id))
+                }
+                if missingStyle { Text("Dictate (Style Removed)").tag(binding.layer) }
+                Text("Edit Selection by Voice").tag(TriggerLayer.editSelection)
+            }
+            .labelsHidden()
+            .fixedSize()
+            Toggle("Use \(binding.input.title)", isOn: value(\.isEnabled))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+            Menu {
+                removeButton
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("More for \(binding.input.title)")
+        }
+        .contentShape(Rectangle())
+        .contextMenu { removeButton }
+    }
+
+    private var removeButton: some View {
+        Button("Remove") { store.value.triggers.removeAll { $0.id == binding.id } }
+    }
+}
+
+/// Waits for the key to add. The dictation keys are not listened to meanwhile.
+private struct AddTriggerSheet: View {
+    let store: DictationSettingsStore
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var captured: TriggerInput?
+    @State private var refused = false
+    @State private var monitor: Any?
+
+    /// Escape, Return, keypad Enter, Tab and Space still work the sheet.
+    private static let sheetKeys: Set<UInt16> = [53, 36, 76, 48, 49]
+
+    private var isTaken: Bool {
+        store.value.triggers.contains { $0.input == captured }
+    }
+
+    private var note: String {
+        if refused { return "That key can’t be used. Try fn / 🌐, a right-hand ⌘, ⌥ or ⌃, or a key such as F13." }
+        if isTaken { return "Already used for dictation" }
+        return "fn / 🌐, a right-hand ⌘, ⌥ or ⌃, or a function key."
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Press the key you want to use").font(.headline)
+            Text(captured?.title ?? "Waiting for a key…")
+                .font(.title2)
+                .foregroundStyle(captured == nil ? .secondary : .primary)
+            Text(note)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Add") {
+                    if let captured { store.value.triggers.append(TriggerBinding(input: captured)) }
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(captured == nil || isTaken)
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+        .onAppear(perform: listen)
+        .onDisappear(perform: stopListening)
+    }
+
+    private func listen() {
+        stopListening()
+        store.isCapturingKey = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { event in
+            if event.type == .flagsChanged {
+                if let input = TriggerInput.pressedModifier(keyCode: event.keyCode, flags: UInt64(event.modifierFlags.rawValue)) {
+                    captured = input
+                    refused = false
+                }
+                return event
+            }
+            if Self.sheetKeys.contains(event.keyCode) { return event }
+            let input = TriggerInput.key(keyCode: event.keyCode)
+            refused = !input.isAllowedPlainKey
+            captured = refused ? nil : input
+            return nil
+        }
+    }
+
+    private func stopListening() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        store.isCapturingKey = false
     }
 }

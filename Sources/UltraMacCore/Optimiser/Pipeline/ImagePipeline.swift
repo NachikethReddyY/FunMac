@@ -5,18 +5,26 @@ import Foundation
 /// Every step writes to a hidden temp file beside the original, so a crash never leaves a half-written
 /// image, and the watcher ignores dotfiles. The original is replaced only after every step succeeds.
 /// No backup is kept (decision D3): the original is gone once the result is in place.
-public actor ImagePipeline {
+///
+/// It holds no mutable state and every run uses its own temp files, so runs can happen in parallel.
+/// The work blocks its thread: call it off the main thread.
+public struct ImagePipeline: Sendable {
     private let router: EngineRouter
-    private let fileManager: FileManager
+    private var fileManager: FileManager { .default }
 
-    public init(router: EngineRouter, fileManager: FileManager = .default) {
+    public init(router: EngineRouter) {
         self.router = router
-        self.fileManager = fileManager
     }
 
     /// Processes `file` and returns the ledger record for it. Never throws: failures become `.failed` records.
     public func process(file: URL, facts: FileFacts, folder: FolderRule, automation: Automation) -> SavingsRecord {
-        let folderURL = URL(fileURLWithPath: folder.folderPath)
+        run(file: file, facts: facts, folder: folder, automation: automation).record
+    }
+
+    /// As `process`, and also says where the file ended up: a conversion writes a new name.
+    func run(file: URL, facts: FileFacts, folder: FolderRule, automation: Automation) -> (record: SavingsRecord, output: URL) {
+        let started = ContinuousClock.now
+        let original = FileSignature(path: file.path)
         let bytesBefore = facts.bytes
         var temps: [URL] = []
         var engineIDs: [String] = []
@@ -36,7 +44,8 @@ public actor ImagePipeline {
                 bytesAfter: bytesAfter,
                 engineID: engineIDs.isEmpty ? "none" : engineIDs.joined(separator: "+"),
                 outcome: outcome,
-                detail: detail
+                detail: detail,
+                durationSeconds: Self.seconds(since: started)
             )
         }
 
@@ -61,23 +70,55 @@ public actor ImagePipeline {
             // An optimise-only result that is not smaller is thrown away. A conversion the user asked for is kept.
             if !converted, bytesAfter >= bytesBefore {
                 removeAll(temps)
-                return record(.keptLarger, bytesAfter: bytesAfter, outputKind: finalKind)
+                return (record(.keptLarger, bytesAfter: bytesAfter, outputKind: finalKind), file)
             }
 
-            let target = converted ? uniqueSibling(of: file, kind: finalKind) : file
+            // Both before the file takes its final name, so no watcher ever sees it half-described.
+            XattrCopy.copyAll(from: file, to: current)
+            FileFactsReader.setMarker(current)
+
+            // Someone saved over the file while it was being worked on: their version wins.
+            if FileSignature(path: file.path) != original {
+                removeAll(temps)
+                return (record(.failed, bytesAfter: bytesBefore, outputKind: facts.kind,
+                               detail: "The file changed while it was being optimised"), file)
+            }
+
+            let target: URL
             if converted {
-                try fileManager.moveItem(at: current, to: target)
+                target = try moveBeside(current, original: file, kind: finalKind)
                 try fileManager.removeItem(at: file)
             } else {
+                target = file
                 _ = try fileManager.replaceItemAt(file, withItemAt: current)
             }
             temps.removeAll { $0 == current }
             removeAll(temps)
             FileFactsReader.setMarker(target)
-            return record(.replaced, bytesAfter: fileSize(target), outputKind: finalKind)
+            return (record(.replaced, bytesAfter: fileSize(target), outputKind: finalKind), target)
         } catch {
             removeAll(temps)
-            return record(.failed, bytesAfter: bytesBefore, outputKind: facts.kind, detail: String(describing: error))
+            return (record(.failed, bytesAfter: bytesBefore, outputKind: facts.kind, detail: String(describing: error)), file)
+        }
+    }
+
+    private static func seconds(since start: ContinuousClock.Instant) -> Double {
+        let elapsed = (ContinuousClock.now - start).components
+        return Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+    }
+
+    /// Moves a conversion into place. Another run may take the chosen name between the check and the
+    /// move (the move never overwrites), so a taken name is chosen again.
+    private func moveBeside(_ temp: URL, original: URL, kind: ImageKind) throws -> URL {
+        var attempts = 0
+        while true {
+            let target = uniqueSibling(of: original, kind: kind)
+            do {
+                try fileManager.moveItem(at: temp, to: target)
+                return target
+            } catch CocoaError.fileWriteFileExists where attempts < 20 {
+                attempts += 1
+            }
         }
     }
 

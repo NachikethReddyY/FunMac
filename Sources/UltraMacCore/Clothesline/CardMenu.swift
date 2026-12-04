@@ -4,6 +4,8 @@ import AppKit
 enum CardMenuItem: CaseIterable {
     case openInEditor
     case copy
+    case copyText
+    case style
     case showInFinder
     case archive
     case delete
@@ -12,6 +14,8 @@ enum CardMenuItem: CaseIterable {
         switch self {
         case .openInEditor: "Open in Editor"
         case .copy: "Copy"
+        case .copyText: "Copy Text"
+        case .style: "Style…"
         case .showInFinder: "Show in Finder"
         case .archive: "Archive"
         case .delete: "Move to Trash"
@@ -22,6 +26,8 @@ enum CardMenuItem: CaseIterable {
         switch self {
         case .openInEditor: "pencil.tip.crop.circle"
         case .copy: "doc.on.doc"
+        case .copyText: "text.viewfinder"
+        case .style: "paintpalette"
         case .showInFinder: "folder"
         case .archive: "archivebox"
         case .delete: "trash"

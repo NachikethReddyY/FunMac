@@ -151,7 +151,7 @@ private struct Harness {
         // "test" stands in for a misheard name, so it is not an ordinary word.
         services.isOrdinaryWord = { ["hello", "from", "the"].contains($0.lowercased()) }
         let flag = triggerDown
-        services.isTriggerDown = { _ in flag.down }
+        services.isInputDown = { _ in flag.down }
         let directory = directory
         controller = DictationController(
             settings: DictationSettingsStore(defaults: defaults),
@@ -566,5 +566,149 @@ struct DictationControllerTests {
         harness.controller.toggle()
         await harness.finishAndWait()
         #expect(harness.inserter.inserted.isEmpty)
+    }
+
+    private func addF13(_ harness: Harness, layer: TriggerLayer = .dictate) {
+        harness.controller.settings.value.triggers.append(TriggerBinding(input: .key(keyCode: 105), layer: layer))
+    }
+
+    @Test func holdingAPlainKeyDictatesAndIsSwallowed() async {
+        let harness = Harness()
+        addF13(harness)
+        #expect(harness.controller.handle(.key(keyCode: 105), at: 10))
+        await harness.settle()
+        #expect(harness.controller.phase == .recording)
+        #expect(!harness.controller.handsFree)
+        #expect(harness.controller.handle(.key(keyCode: 105, isRepeat: true), at: 10.5), "autorepeat is swallowed")
+        await harness.settle()
+        #expect(harness.controller.phase == .recording)
+        #expect(harness.controller.handle(.keyUp(keyCode: 105), at: 12))
+        await harness.settle()
+        await harness.controller.waitForWork()
+        #expect(harness.inserter.inserted.count == 1)
+        #expect(harness.controller.activeBinding == nil)
+    }
+
+    @Test func fnStillWorksBesideAPlainKey() async {
+        let harness = Harness()
+        addF13(harness)
+        _ = harness.controller.handle(.modifier(keyCode: 63, flags: TriggerKey.fn.flagMask), at: 10)
+        await harness.settle()
+        #expect(harness.controller.phase == .recording)
+        _ = harness.controller.handle(.modifier(keyCode: 63, flags: 0), at: 12)
+        await harness.settle()
+        await harness.controller.waitForWork()
+        #expect(harness.inserter.inserted.count == 1)
+    }
+
+    @Test func otherKeysAndTheirReleasesPassThrough() {
+        let harness = Harness()
+        addF13(harness)
+        #expect(!harness.controller.handle(.key(keyCode: 0)))
+        #expect(!harness.controller.handle(.keyUp(keyCode: 0)))
+        #expect(!harness.controller.handle(.keyUp(keyCode: 105)), "a release with no press is left alone")
+    }
+
+    @Test func aSecondDictationKeyCancelsTheHeldOne() async {
+        let harness = Harness()
+        addF13(harness)
+        _ = harness.controller.handle(.modifier(keyCode: 63, flags: TriggerKey.fn.flagMask), at: 10)
+        await harness.settle()
+        #expect(harness.controller.handle(.key(keyCode: 105), at: 10.5))
+        await harness.settle()
+        #expect(harness.controller.phase == .idle)
+        #expect(harness.inserter.inserted.isEmpty)
+    }
+
+    @Test func doubleTappingAPlainKeyIsHandsFreeAndEndsOnPress() async {
+        let harness = Harness()
+        addF13(harness)
+        _ = harness.controller.handle(.key(keyCode: 105), at: 10)
+        _ = harness.controller.handle(.keyUp(keyCode: 105), at: 10.1)
+        _ = harness.controller.handle(.key(keyCode: 105), at: 10.3)
+        _ = harness.controller.handle(.keyUp(keyCode: 105), at: 10.4)
+        await harness.settle()
+        #expect(harness.controller.handsFree)
+        harness.setTriggerDown(false)
+        _ = harness.controller.handle(.key(keyCode: 105), at: 15)
+        await harness.settle()
+        await harness.controller.waitForWork()
+        #expect(harness.inserter.inserted.count == 1)
+    }
+
+    @Test func aStyleKeyRecordsInItsStyleForThatTakeOnly() async throws {
+        let harness = Harness()
+        addF13(harness, layer: .style(id: DictationStyle.formal.id))
+        _ = harness.controller.handle(.key(keyCode: 105), at: 10)
+        await harness.settle()
+        #expect(harness.controller.styleName == DictationStyle.formal.name)
+        _ = harness.controller.handle(.keyUp(keyCode: 105), at: 12)
+        await harness.settle()
+        await harness.controller.waitForWork()
+        #expect(harness.controller.lastResult?.styleName == DictationStyle.formal.name)
+        harness.controller.toggle()
+        #expect(harness.controller.styleName == DictationStyle.natural.name)
+        harness.controller.cancel()
+    }
+
+    @Test func aRetryKeepsTheKeysStyle() async {
+        let harness = Harness(engine: FakeEngine(failures: 1))
+        addF13(harness, layer: .style(id: DictationStyle.formal.id))
+        _ = harness.controller.handle(.key(keyCode: 105), at: 10)
+        await harness.settle()
+        _ = harness.controller.handle(.keyUp(keyCode: 105), at: 12)
+        await harness.settle()
+        await harness.controller.waitForWork()
+        harness.controller.retry()
+        await harness.controller.waitForWork()
+        #expect(harness.controller.lastResult?.styleName == DictationStyle.formal.name)
+    }
+
+    @Test func aKeyForARemovedStyleUsesTheUsualOne() async {
+        let harness = Harness()
+        addF13(harness, layer: .style(id: "gone"))
+        _ = harness.controller.handle(.key(keyCode: 105), at: 10)
+        await harness.settle()
+        #expect(harness.controller.styleName == DictationStyle.natural.name)
+        harness.controller.cancel()
+    }
+
+    @Test func holdingAnEditKeyRewritesTheSelection() async {
+        let harness = Harness()
+        harness.inserter.selected = "make me loud"
+        addF13(harness, layer: .editSelection)
+        _ = harness.controller.handle(.key(keyCode: 105), at: 10)
+        // Reading the selection takes two turns of the main actor, which a
+        // busy machine runs late.
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !harness.controller.isEditing, ContinuousClock.now < deadline { await harness.settle() }
+        #expect(harness.controller.isEditing)
+        #expect(!harness.controller.handsFree)
+        _ = harness.controller.handle(.keyUp(keyCode: 105), at: 12)
+        await harness.settle()
+        await harness.controller.waitForWork()
+        #expect(harness.inserter.inserted == ["MAKE ME LOUD"])
+    }
+
+    @Test func releasingAnEditKeyBeforeTheSelectionIsReadRecordsNothing() async {
+        let harness = Harness()
+        harness.inserter.selected = "text"
+        addF13(harness, layer: .editSelection)
+        _ = harness.controller.handle(.key(keyCode: 105), at: 10)
+        _ = harness.controller.handle(.keyUp(keyCode: 105), at: 12)
+        await harness.settle()
+        await harness.controller.waitForWork()
+        #expect(harness.controller.phase == .idle)
+        #expect(!harness.recorder.isRecording)
+    }
+
+    @Test func theLeftCommandKeyIsNotTheRightOne() {
+        // maskCommand plus the left key's device bit.
+        let left: UInt64 = 0x0010_0000 | 0x0000_0008
+        let right: UInt64 = 0x0010_0000 | 0x0000_0010
+        #expect(!TriggerKey.rightCommand.isDown(in: left))
+        #expect(TriggerKey.rightCommand.isDown(in: right))
+        #expect(!TriggerKey.rightOption.isDown(in: 0x0008_0000 | 0x0000_0020))
+        #expect(!TriggerKey.rightControl.isDown(in: 0x0004_0000 | 0x0000_0001))
     }
 }

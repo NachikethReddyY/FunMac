@@ -12,6 +12,10 @@ final class ClotheslineController {
     let model = ClotheslineModel()
     /// Opens a screenshot from the line in the editor. Set by the Screenshots module.
     var onOpenInEditor: ((URL) -> Void)?
+    /// Copies the text and codes of a screenshot on the line. Set by the Screenshots module.
+    var onCopyText: ((URL) -> Void)?
+    /// Opens a screenshot from the line in the style editor. Set by the Screenshots module.
+    var onStyle: ((URL) -> Void)?
 
     private var watcher: ClotheslineWatcher?
     private var panel: ClotheslinePanel?
@@ -75,6 +79,10 @@ final class ClotheslineController {
             onOpenInEditor?(entry.url)
         case .copy:
             model.copy(id)
+        case .copyText:
+            onCopyText?(entry.url)
+        case .style:
+            onStyle?(entry.url)
         case .showInFinder:
             NSWorkspace.shared.activateFileViewerSelecting([entry.url])
         case .archive:

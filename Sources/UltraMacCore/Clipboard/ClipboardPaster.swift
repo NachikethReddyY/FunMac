@@ -39,13 +39,17 @@ public final class ClipboardPaster {
     }
 
     /// Puts the item on the pasteboard. Does not press any keys.
-    public func write(_ item: ClipboardItem) {
-        writer(Self.representations(for: item, imageStore: imageStore))
+    public func write(_ item: ClipboardItem, asPlainText: Bool = false) {
+        writer(Self.representations(for: item, imageStore: imageStore, asPlainText: asPlainText))
     }
 
     /// Writes the item, then presses Cmd+V if Accessibility allows it.
-    public func paste(_ item: ClipboardItem, promptForAccessibility: Bool = true) -> PasteOutcome {
-        write(item)
+    public func paste(
+        _ item: ClipboardItem,
+        asPlainText: Bool = false,
+        promptForAccessibility: Bool = true
+    ) -> PasteOutcome {
+        write(item, asPlainText: asPlainText)
         if trusted() {
             postKey(Self.commandVKeyCode, .maskCommand)
             return .pastedAutomatically
@@ -59,12 +63,20 @@ public final class ClipboardPaster {
     /// What to put on the pasteboard for an item, one entry per type. Always
     /// adds the own-write marker so the watcher ignores this copy.
     ///
+    /// As plain text, only the string is written: rich text loses its styling
+    /// and files become their paths, one per line. Images have no text form and
+    /// are written as usual.
+    ///
     /// Files: only the first file is written. The pasteboard carries one item
     /// here, and multi-file paste would need one pasteboard item per file.
     static func representations(
         for item: ClipboardItem,
-        imageStore: ClipboardImageStore
+        imageStore: ClipboardImageStore,
+        asPlainText: Bool = false
     ) -> [(type: String, data: Data)] {
+        if asPlainText, let text = plainText(for: item) {
+            return [(PasteboardType.string, Data(text.utf8)), (ClipboardPolicy.ownWriteType, Data())]
+        }
         var result: [(type: String, data: Data)] = []
         switch item.payload {
         case .text(let text):
@@ -83,6 +95,15 @@ public final class ClipboardPaster {
         }
         result.append((ClipboardPolicy.ownWriteType, Data()))
         return result
+    }
+
+    /// What "Paste as Plain Text" writes. Nil for an image.
+    static func plainText(for item: ClipboardItem) -> String? {
+        switch item.payload {
+        case .text(let text), .richText(_, let text): text
+        case .files(let urls): urls.map(\.path).joined(separator: "\n")
+        case .image: nil
+        }
     }
 
     public static let systemWriter: Writer = { representations in

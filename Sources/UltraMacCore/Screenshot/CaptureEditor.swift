@@ -38,6 +38,7 @@ struct EditorActions {
     var save: (CGImage) -> Void
     var pin: (CGImage) -> Void
     var copyText: (CGImage) -> Void
+    var style: (CGImage) -> Void
     var close: () -> Void
     /// Done: the rendered image, and whether anything was marked on it.
     var done: (CGImage, Bool) -> Void = { _, _ in }
@@ -112,6 +113,8 @@ struct CaptureEditorView: View {
                 .help("Blur emails, card numbers and API keys, found on this Mac")
             Button { actions.copyText(rendered()) } label: { Label("Copy Text", systemImage: "text.viewfinder") }
                 .help("Copy the text in the picture")
+            Button { actions.style(rendered()) } label: { Label("Style…", systemImage: "paintpalette") }
+                .help("Add a background and frame")
             Button { actions.pin(rendered()) } label: { Label("Pin to Screen", systemImage: "pin") }
                 .help("Keep the picture floating on screen")
         }

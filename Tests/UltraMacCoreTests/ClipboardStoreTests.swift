@@ -145,6 +145,47 @@ struct ClipboardStoreTests {
         #expect(try store.items(matching: "100%").map(\.payload) == [.text("100% done")])
     }
 
+    // MARK: kind and pinned filters
+
+    private func mixedStore() throws -> ClipboardStore {
+        let store = try makeStore(tempDirectory(), policy: ClipboardPolicy(retentionLimit: 100, retentionDays: nil))
+        let payloads: [ClipboardPayload] = [
+            .text("plain note"),
+            .richText(rtf: Data("{\\rtf1}".utf8), plain: "styled note"),
+            .image(fileName: "x.png", width: 2, height: 2),
+            .files([URL(fileURLWithPath: "/tmp/note.txt")]),
+        ]
+        for (index, payload) in payloads.enumerated() {
+            let time = t0.addingTimeInterval(Double(index))
+            _ = try store.add(ClipboardItem(payload: payload, sourceAppBundleID: nil, sourceAppName: nil,
+                                            createdAt: time, lastUsedAt: time), now: t0)
+        }
+        return store
+    }
+
+    @Test func testKindFilterReturnsOnlyThoseKinds() throws {
+        let store = try mixedStore()
+        #expect(try store.items(kinds: [.text, .richText]).map(\.kind) == [.richText, .text])
+        #expect(try store.items(kinds: [.image]).map(\.kind) == [.image])
+        #expect(try store.items(kinds: nil).count == 4)
+        #expect(try store.items(kinds: []).isEmpty)
+    }
+
+    @Test func testKindFilterCombinesWithSearchAndAppliesBeforeTheLimit() throws {
+        let store = try mixedStore()
+        #expect(try store.items(matching: "note", kinds: [.file]).map(\.kind) == [.file])
+        #expect(try store.items(kinds: [.text], limit: 1).map(\.kind) == [.text])
+    }
+
+    @Test func testPinnedOnlyReturnsPinnedItems() throws {
+        let store = try mixedStore()
+        #expect(try store.items(pinnedOnly: true).isEmpty)
+        let oldest = try #require(try store.items().last)
+        try store.setPinned(id: oldest.id, true)
+        #expect(try store.items(pinnedOnly: true).map(\.id) == [oldest.id])
+        #expect(try store.items(kinds: [.image], pinnedOnly: true).isEmpty)
+    }
+
     // MARK: delete and clear
 
     @Test func testDeleteRemovesTheRow() throws {

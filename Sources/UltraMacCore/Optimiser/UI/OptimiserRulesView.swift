@@ -11,19 +11,19 @@ struct OptimiserRulesView: View {
         ForEach(service.settings.rules) { rule in
             FolderRuleSection(service: service, rule: rule)
         }
-        Section {
-            LabeledContent {
-                Button("Add Folder…", action: addFolder)
-            } label: {
-                Text(service.settings.rules.isEmpty ? "No folders yet" : "Watch another folder")
-                Text("New images that land in a watched folder are optimised.")
+        if !service.settings.rules.isEmpty {
+            Section {
+                LabeledContent {
+                    Button("Add Folder…") { Self.addFolder(to: service) }
+                } label: {
+                    Text("Watch another folder")
+                    Text("New images that land in a watched folder are optimised.")
+                }
             }
-        } header: {
-            if service.settings.rules.isEmpty { Text("Folders") }
         }
     }
 
-    private func addFolder() {
+    static func addFolder(to service: OptimiserService) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -74,7 +74,7 @@ private struct FolderRuleSection: View {
 
             Stepper(value: maxBurstBinding, in: 1...500) {
                 Text("Flood guard")
-                Text("At most \(rule.maxFilesPerBurst) new files in 10 seconds.")
+                Text("Past \(rule.maxFilesPerBurst) new files in 10 seconds, the rest are worked through slowly.")
             }
 
             ForEach(rule.automations) { automation in
