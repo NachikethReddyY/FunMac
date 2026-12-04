@@ -51,8 +51,9 @@ public final class DictationModule: FunModule {
 
     private var toggleHint: String? {
         let settings = controller.settings.value
-        guard settings.trigger != .none, settings.doubleTapHandsFree else { return nil }
-        return "Or press \(settings.trigger.shortTitle) twice"
+        guard settings.doubleTapHandsFree,
+              let binding = settings.enabledTriggers.first(where: { $0.layer != .editSelection }) else { return nil }
+        return "Or press \(binding.input.shortTitle) twice"
     }
 
     public var settingsView: AnyView? {

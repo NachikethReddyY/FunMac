@@ -47,8 +47,8 @@ public struct DictationServices {
     public var microphoneStatus: () -> AVAuthorizationStatus
     public var requestMicrophone: () async -> Bool
     public var playSound: (String) -> Void
-    /// Whether the modifier for this trigger is physically down.
-    public var isTriggerDown: (TriggerKey) -> Bool = { _ in true }
+    /// Whether this dictation key is physically down.
+    public var isInputDown: (TriggerInput) -> Bool = { _ in true }
     public var denoiser: (any NoiseRemoving)?
     public var microphones: (any MicrophoneWatching)?
     public var ducker: (any AudioDucking)?
@@ -139,14 +139,13 @@ public struct DictationServices {
         services.shutdown = { s1.shutdown() }
         services.releaseS1 = { Task { await s1.unload() } }
         services.isOrdinaryWord = { word in MainActor.assumeIsolated { CorrectionLearner.isOrdinaryWord(word) } }
-        services.isTriggerDown = { trigger in
-            let flags = CGEventSource.flagsState(.combinedSessionState)
-            return switch trigger {
-            case .fn: flags.contains(.maskSecondaryFn)
-            case .rightCommand: flags.contains(.maskCommand)
-            case .rightOption: flags.contains(.maskAlternate)
-            case .rightControl: flags.contains(.maskControl)
-            case .none: true
+        services.isInputDown = { input in
+            switch input {
+            case .modifier(let key):
+                // The device-dependent bit, so the left-hand key does not count.
+                key.isDown(in: CGEventSource.flagsState(.combinedSessionState).rawValue)
+            case .key(let code):
+                CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(code))
             }
         }
         return services
@@ -224,6 +223,11 @@ public final class DictationController {
     @ObservationIgnored private let openHistory: () throws -> DictationHistory
     @ObservationIgnored private var engine: (any DictationEngine)?
     @ObservationIgnored private var machine = TriggerStateMachine()
+    /// The dictation key the current press or recording belongs to.
+    @ObservationIgnored private(set) var activeBinding: TriggerBinding?
+    /// The style this take's dictation key asks for, if it asks for one.
+    @ObservationIgnored private var styleOverrideID: String?
+    @ObservationIgnored private var selectionRead: Task<Void, Never>?
     @ObservationIgnored private var session = UUID()
     @ObservationIgnored private var purpose: Purpose = .dictate
     @ObservationIgnored private var target: FocusSnapshot?
@@ -235,12 +239,12 @@ public final class DictationController {
     @ObservationIgnored private var releasedTicks = 0
     @ObservationIgnored private var sawTriggerDown = false
     @ObservationIgnored private var startSoundPlayed = false
-    /// Hands-free ended on a key press that may still be held.
-    @ObservationIgnored private var awaitingRelease = false
+    /// Hands-free ended on a press of this key, which may still be held.
+    @ObservationIgnored private var awaitingRelease: TriggerInput?
     @ObservationIgnored private var heardFromKeyboard = false
     @ObservationIgnored private var tapTimer: Task<Void, Never>?
     @ObservationIgnored private var hideTimer: Task<Void, Never>?
-    @ObservationIgnored private var failedTake: (samples: [Float], purpose: Purpose, target: FocusSnapshot?, saved: UUID?)?
+    @ObservationIgnored private var failedTake: (samples: [Float], purpose: Purpose, target: FocusSnapshot?, saved: UUID?, styleID: String?)?
     @ObservationIgnored private var pendingNotice: DictionaryNotice?
     @ObservationIgnored private var disarm: Task<Void, Never>?
     /// Length of the recording being captured or processed.
@@ -300,9 +304,9 @@ public final class DictationController {
         services.microphones?.start { [weak self] in self?.microphonesChanged() }
         refreshMicrophones()
         refreshModelState()
-        Self.log.notice("started: accessibility=\(AXIsProcessTrusted()) keyArmed=\(self.isKeyArmed) microphone=\(self.services.microphoneStatus().rawValue) model=\(String(describing: self.modelState), privacy: .public) trigger=\(self.settings.value.trigger.rawValue, privacy: .public)")
+        Self.log.notice("started: accessibility=\(AXIsProcessTrusted()) keyArmed=\(self.isKeyArmed) microphone=\(self.services.microphoneStatus().rawValue) model=\(String(describing: self.modelState), privacy: .public) keys=\(self.settings.value.enabledTriggers.map(\.input.title).joined(separator: ", "), privacy: .public)")
         if modelState == .ready, settings.value.engine.isParakeet { prepareModel() }
-        prewarmCleanup(style: StyleResolver.style(bundleID: nil, windowTitle: nil, settings: settings.value), focus: nil)
+        prewarmCleanup(style: style(bundleID: nil, windowTitle: nil, settings: settings.value), focus: nil)
         prepareAudioModels()
     }
 
@@ -409,7 +413,24 @@ public final class DictationController {
 
     private func configureMachine() {
         machine.doubleTapEnabled = settings.value.doubleTapHandsFree
-        machine.finishOnPress = settings.value.trigger == .fn
+        machine.finishOnPress = (activeBinding ?? settings.value.primaryTrigger)?.finishesOnPress ?? false
+    }
+
+    /// Forgets the key state, and which key it belonged to.
+    private func resetKey() {
+        machine.reset()
+        activeBinding = nil
+    }
+
+    /// The take's own style when its key asks for one that still exists,
+    /// otherwise the one the app rules pick.
+    private func style(
+        bundleID: String?, windowTitle: String?, settings: DictationSettings, override: String? = nil
+    ) -> DictationStyle {
+        if let id = override ?? styleOverrideID, let style = settings.styles.first(where: { $0.id == id }) {
+            return style
+        }
+        return StyleResolver.style(bundleID: bundleID, windowTitle: windowTitle, settings: settings)
     }
 
     private func openHistoryIfNeeded() {
@@ -429,9 +450,9 @@ public final class DictationController {
         configureMachine()
         if old.microphoneID != new.microphoneID { refreshMicrophones() }
         if old.keepMicOpenSeconds != new.keepMicOpenSeconds { services.recorder.keepOpen(for: TimeInterval(new.keepMicOpenSeconds)) }
-        if old.trigger != new.trigger, isRunning {
+        if old.triggers != new.triggers, isRunning {
             if phase == .recording { cancel() }
-            machine.reset()
+            resetKey()
             armKey()
         }
         if old.engine != new.engine || old.language != new.language || old.cloudSpeech != new.cloudSpeech {
@@ -445,7 +466,7 @@ public final class DictationController {
         if old.cleanup != new.cleanup, isRunning {
             // Give the memory back when S1-mini is no longer in use.
             if old.cleanup.usesS1, !new.cleanup.usesS1 { services.releaseS1() }
-            prewarmCleanup(style: StyleResolver.style(bundleID: nil, windowTitle: nil, settings: new), focus: nil)
+            prewarmCleanup(style: style(bundleID: nil, windowTitle: nil, settings: new), focus: nil)
         }
         if old.voiceDetection != new.voiceDetection || old.noiseRemoval != new.noiseRemoval, isRunning { prepareAudioModels() }
         if old.historyDays != new.historyDays {
@@ -533,54 +554,57 @@ public final class DictationController {
 
     /// Returns true to swallow the event.
     func handle(_ event: DictationKeyEvent, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-        let trigger = settings.value.trigger
+        // Settings is waiting for a new dictation key.
+        if settings.isCapturingKey { return false }
         if !heardFromKeyboard {
             heardFromKeyboard = true
             Self.log.notice("key events are arriving")
         }
         switch event {
         case .modifier(let keyCode, let flags):
-            // Only the dictation key and the globe key's codes are logged.
-            if keyCode == trigger.keyCode || keyCode == 63 || keyCode == Self.globeKeyCode {
+            let found = binding(modifierCode: keyCode)
+            // Only the dictation keys and the globe key's codes are logged.
+            if found != nil || keyCode == 63 || keyCode == Self.globeKeyCode {
                 Self.log.notice("dictation key code \(keyCode) flags \(String(flags, radix: 16), privacy: .public)")
             }
-            if keyCode == trigger.keyCode {
-                if flags & trigger.flagMask != 0 {
-                    guard !Self.hasOtherModifiers(flags, besides: trigger) else { return false }
-                    // A press while text is still being processed is ignored.
-                    if machine.state == .idle, phase == .transcribing || phase == .polishing { return false }
-                    Self.log.notice("trigger down")
-                    let wasHandsFree = machine.state == .handsFree
-                    let commands = machine.handle(.keyDown, at: time)
-                    if wasHandsFree, commands == [.finish] { awaitingRelease = true }
-                    run(commands)
-                } else {
-                    if case .holding(let since) = machine.state {
-                        Self.log.notice("trigger up after \(time - since, format: .fixed(precision: 2))s")
-                    } else {
-                        Self.log.notice("trigger up")
-                    }
-                    run(machine.handle(.keyUp, at: time))
+            if let (binding, key) = found {
+                if key.isDown(in: flags) {
+                    guard !Self.hasOtherModifiers(flags, besides: key) else { return false }
+                    press(binding, at: time)
+                } else if activeBinding == nil || activeBinding?.input == binding.input {
+                    release(at: time)
                 }
             } else if machine.isActive {
                 run(machine.handle(.otherKey, at: time))
             }
+            // Modifier changes are never swallowed.
             return false
-        case .key(let keyCode):
+        case .key(let keyCode, let isRepeat):
+            if let binding = binding(plainCode: keyCode) {
+                if !isRepeat { press(binding, at: time) }
+                return true
+            }
             // The globe key's own echo is not another key.
-            if keyCode == Self.globeKeyCode, trigger == .fn { return false }
+            if keyCode == Self.globeKeyCode, settings.value.usesFn { return false }
             if keyCode == 53, phase.isBusy {
                 // While asking, the key state stays as it is.
                 if needsCancelConfirmation {
                     later { $0.requestCancel() }
                 } else {
-                    machine.reset()
+                    resetKey()
                     later { $0.cancel() }
                 }
                 return true
             }
             if machine.isActive { run(machine.handle(.otherKey, at: time)) }
             return false
+        case .keyUp(let keyCode):
+            guard binding(plainCode: keyCode) != nil else { return false }
+            if activeBinding?.input != .key(keyCode: keyCode) {
+                guard case .waitingForSecondTap = machine.state else { return false }
+            }
+            release(at: time)
+            return true
         case .interrupted:
             // The release may have been lost. Keep the audio and let the user
             // finish by hand.
@@ -590,6 +614,44 @@ public final class DictationController {
             }
             return false
         }
+    }
+
+    private func binding(modifierCode: UInt16) -> (TriggerBinding, TriggerKey)? {
+        for binding in settings.value.enabledTriggers {
+            if case .modifier(let key) = binding.input, key.keyCode == modifierCode { return (binding, key) }
+        }
+        return nil
+    }
+
+    private func binding(plainCode: UInt16) -> TriggerBinding? {
+        settings.value.enabledTriggers.first { $0.input == .key(keyCode: plainCode) }
+    }
+
+    /// A dictation key went down.
+    private func press(_ binding: TriggerBinding, at time: TimeInterval) {
+        // A second dictation key is just another key while one is in use.
+        if machine.isActive, let activeBinding, activeBinding.input != binding.input {
+            run(machine.handle(.otherKey, at: time))
+            return
+        }
+        // A press while text is still being processed is ignored.
+        if machine.state == .idle, phase == .transcribing || phase == .polishing { return }
+        Self.log.notice("trigger down")
+        activeBinding = binding
+        machine.finishOnPress = binding.finishesOnPress
+        let wasHandsFree = machine.state == .handsFree
+        let commands = machine.handle(.keyDown, at: time)
+        if wasHandsFree, commands == [.finish] { awaitingRelease = binding.input }
+        run(commands)
+    }
+
+    private func release(at time: TimeInterval) {
+        if case .holding(let since) = machine.state {
+            Self.log.notice("trigger up after \(time - since, format: .fixed(precision: 2))s")
+        } else {
+            Self.log.notice("trigger up")
+        }
+        run(machine.handle(.keyUp, at: time))
     }
 
     private static func hasOtherModifiers(_ flags: UInt64, besides trigger: TriggerKey) -> Bool {
@@ -614,12 +676,14 @@ public final class DictationController {
     }
 
     private func run(_ commands: [TriggerStateMachine.Command]) {
+        // Read now: the key may have been forgotten by the time a command runs.
+        let layer = activeBinding?.layer ?? .dictate
         for command in commands {
             Self.log.notice("command \(String(describing: command), privacy: .public)")
             switch command {
             case .start:
                 tapTimer?.cancel()
-                later { $0.begin(handsFree: false, purpose: .dictate, fromKey: true) }
+                later { $0.beginFromKey(layer, handsFree: false) }
             case .finish:
                 later { $0.finish() }
             case .cancel:
@@ -627,7 +691,7 @@ public final class DictationController {
                 later { $0.cancel() }
             case .handsFree:
                 tapTimer?.cancel()
-                later { $0.startHandsFree() }
+                later { $0.startHandsFree(layer) }
             case .awaitSecondTap:
                 // Close at once. A second press starts over, hands-free.
                 later { $0.dropTap() }
@@ -636,6 +700,7 @@ public final class DictationController {
                     guard !Task.isCancelled, let self else { return }
                     // Nothing is recording by now, so only the key state resets.
                     _ = self.machine.handle(.tapTimeout, at: ProcessInfo.processInfo.systemUptime)
+                    if !self.machine.isActive { self.activeBinding = nil }
                 }
             }
         }
@@ -658,22 +723,58 @@ public final class DictationController {
             finish()
             return
         }
+        startEdit(handsFree: true, fromKey: false)
+    }
+
+    private func startEdit(handsFree: Bool, fromKey: Bool) {
         guard !phase.isBusy else { return }
         guard editor(settings.value) != nil else {
+            if fromKey { resetKey() }
             show(.message("Editing by voice needs Apple Intelligence or cloud cleanup."))
             return
         }
         let request = UUID()
         session = request
-        work = Task {
+        let earlier = selectionRead
+        let read = Task {
+            // Two reads at once would fight over the clipboard.
+            await earlier?.value
             let selection = await services.inserter.selection()
             // Cancelled, or something else started, while we were looking.
             guard request == session, isRunning else { return }
+            var handsFree = handsFree
+            if fromKey {
+                // The key may have moved on while we were looking.
+                switch machine.state {
+                case .waitingForSecondTap: return
+                case .holding: handsFree = false
+                case .idle, .locking, .handsFree, .unlocking: handsFree = true
+                }
+            }
+            let released = fromKey && machine.state == .idle
             guard let selection else {
+                if fromKey { resetKey() }
                 show(.message("Select some text first."))
                 return
             }
-            begin(handsFree: true, purpose: .edit(selection: selection))
+            // Let go before recording could start.
+            guard !released else {
+                activeBinding = nil
+                return
+            }
+            begin(handsFree: handsFree, purpose: .edit(selection: selection), fromKey: fromKey)
+        }
+        selectionRead = read
+        work = read
+    }
+
+    /// Starts what the pressed dictation key is for.
+    private func beginFromKey(_ layer: TriggerLayer, handsFree: Bool) {
+        if layer == .editSelection {
+            guard isRunning else { return }
+            startEdit(handsFree: handsFree, fromKey: true)
+        } else {
+            begin(handsFree: handsFree, purpose: .dictate, fromKey: true, styleID: layer.styleID)
         }
     }
 
@@ -682,26 +783,26 @@ public final class DictationController {
         settings.cleanup == .s1mini ? services.editFallback : services.makeRefiner(settings)
     }
 
-    private func begin(handsFree: Bool, purpose: Purpose, fromKey: Bool = false) {
+    private func begin(handsFree: Bool, purpose: Purpose, fromKey: Bool = false, styleID: String? = nil) {
         guard isRunning, !phase.isBusy else { return }
         switch services.microphoneStatus() {
         case .authorized:
             break
         case .notDetermined:
-            machine.reset()
+            resetKey()
             Task {
                 let granted = await services.requestMicrophone()
                 show(.message(granted ? "Microphone allowed. Try again." : "Dictation needs the microphone."))
             }
             return
         default:
-            machine.reset()
+            resetKey()
             show(.message("Allow the microphone in System Settings → Privacy & Security."))
             return
         }
         let current = settings.value
         if !services.isDownloaded(current.engine) {
-            machine.reset()
+            resetKey()
             if case .preparing = modelState {
                 show(.message("The speech model is still downloading."))
             } else {
@@ -717,7 +818,7 @@ public final class DictationController {
             refreshMicrophones()
             try services.recorder.start(microphoneID: activeMicrophone?.id ?? "")
         } catch {
-            machine.reset()
+            resetKey()
             show(.message(error.localizedDescription))
             return
         }
@@ -725,7 +826,7 @@ public final class DictationController {
         let focus = services.inserter.focus()
         if focus?.isSecure == true {
             _ = services.recorder.stop()
-            machine.reset()
+            resetKey()
             show(.message("Dictation is off in password fields."))
             return
         }
@@ -743,11 +844,13 @@ public final class DictationController {
         screenRead = nil
         isRevealed = true
         startSoundPlayed = !fromKey
-        awaitingRelease = false
+        awaitingRelease = nil
+        if !fromKey { activeBinding = nil }
+        styleOverrideID = styleID
         elapsed = 0
         isConnectingMicrophone = activeMicrophone?.kind == .bluetooth
         levels = [Float](repeating: 0, count: Self.levelCount)
-        let style = StyleResolver.style(bundleID: focus?.bundleID, windowTitle: focus?.windowTitle, settings: current)
+        let style = style(bundleID: focus?.bundleID, windowTitle: focus?.windowTitle, settings: current)
         styleName = isEditing ? "Edit selection" : style.name
         if handsFree, !fromKey { machine.enterHandsFree() }
         phase = .recording
@@ -828,15 +931,16 @@ public final class DictationController {
         guard phase == .recording, !handsFree else { return }
         stopMeter()
         services.recorder.abort()
+        styleOverrideID = nil
         phase = .idle
     }
 
     /// The second press of a double tap.
-    private func startHandsFree() {
+    private func startHandsFree(_ layer: TriggerLayer) {
         if phase == .recording {
             setHandsFree()
         } else {
-            begin(handsFree: true, purpose: .dictate, fromKey: true)
+            beginFromKey(layer, handsFree: true)
         }
     }
 
@@ -867,9 +971,11 @@ public final class DictationController {
     func interruptRecording(_ reason: String) {
         guard phase == .recording else { return }
         stopMeter()
-        machine.reset()
+        resetKey()
         let samples = services.recorder.stop()
-        if SpeechAudio.canTranscribe(samples) { keepForRetry(samples, reason: reason, purpose: purpose, target: target) }
+        let styleID = styleOverrideID
+        styleOverrideID = nil
+        if SpeechAudio.canTranscribe(samples) { keepForRetry(samples, reason: reason, purpose: purpose, target: target, styleID: styleID) }
         show(.message(reason), for: 30)
     }
 
@@ -880,7 +986,7 @@ public final class DictationController {
             releasedTicks = 0
             return
         }
-        if services.isTriggerDown(settings.value.trigger) {
+        if let activeBinding, services.isInputDown(activeBinding.input) {
             sawTriggerDown = true
             releasedTicks = 0
             return
@@ -943,8 +1049,10 @@ public final class DictationController {
     public func finish() {
         guard phase == .recording else { return }
         stopMeter()
-        machine.reset()
+        resetKey()
         tapTimer?.cancel()
+        let styleID = styleOverrideID
+        styleOverrideID = nil
         let samples = services.recorder.stop()
         Self.log.notice("recorded \(Double(samples.count) / 16_000, format: .fixed(precision: 2))s")
         guard SpeechAudio.canTranscribe(samples) else {
@@ -958,7 +1066,7 @@ public final class DictationController {
             return
         }
         playSound("Bottle")
-        process(samples, purpose: purpose, target: target)
+        process(samples, purpose: purpose, target: target, styleID: styleID)
     }
 
     /// Runs the last failed recording again.
@@ -967,19 +1075,20 @@ public final class DictationController {
         failedTake = nil
         canRetry = false
         session = UUID()
-        process(take.samples, purpose: take.purpose, target: take.target, checkSpeech: false, saved: take.saved)
+        process(take.samples, purpose: take.purpose, target: take.target, styleID: take.styleID, checkSpeech: false, saved: take.saved)
     }
 
     /// Keeps a recording that produced no text, in memory and on disk.
     private func keepForRetry(
-        _ samples: [Float], reason: String, purpose: Purpose, target: FocusSnapshot?, saved: UUID? = nil
+        _ samples: [Float], reason: String, purpose: Purpose, target: FocusSnapshot?,
+        saved: UUID? = nil, styleID: String? = nil
     ) {
         var id = saved
         if id == nil {
             id = try? services.failed?.save(samples, reason: reason, appBundleID: target?.bundleID, appName: target?.appName).id
             failedRevision += 1
         }
-        failedTake = (samples, purpose, target, id)
+        failedTake = (samples, purpose, target, id, styleID)
         canRetry = true
     }
 
@@ -1009,7 +1118,8 @@ public final class DictationController {
         let samples = try store.samples(recording.id)
         let raw = try await currentEngine().transcribe(samples, vocabulary: current.dictionary.map(\.term))
         guard !raw.isEmpty else { throw DictationError("Still no speech in this recording.") }
-        let style = StyleResolver.style(bundleID: recording.appBundleID, windowTitle: nil, settings: current)
+        let override = failedTake?.saved == recording.id ? failedTake?.styleID : nil
+        let style = style(bundleID: recording.appBundleID, windowTitle: nil, settings: current, override: override)
         let pipeline = DictationPipeline(settings: current, refiner: services.makeRefiner(current), timeout: .seconds(30 + raw.count / 150))
         let result = await pipeline.process(raw, style: style, appName: recording.appName)
         services.inserter.copy(result.text)
@@ -1020,7 +1130,10 @@ public final class DictationController {
         return result.text
     }
 
-    private func process(_ samples: [Float], purpose: Purpose, target: FocusSnapshot?, checkSpeech: Bool = true, saved: UUID? = nil) {
+    private func process(
+        _ samples: [Float], purpose: Purpose, target: FocusSnapshot?, styleID: String?,
+        checkSpeech: Bool = true, saved: UUID? = nil
+    ) {
         let id = session
         let current = settings.value
         hideTimer?.cancel()
@@ -1048,7 +1161,7 @@ public final class DictationController {
                     case .silence:
                         guard id == self.session else { return }
                         Self.log.notice("no speech found")
-                        self.nothingHeard(samples, purpose: purpose, target: target, saved: saved)
+                        self.nothingHeard(samples, purpose: purpose, target: target, saved: saved, styleID: styleID)
                         return
                     case .speech(let trimmed):
                         audio = trimmed
@@ -1067,13 +1180,15 @@ public final class DictationController {
                 Self.log.notice("transcribed in \((ContinuousClock.now - started) / .seconds(1), format: .fixed(precision: 2))s")
                 guard id == self.session else { return }
                 guard !raw.isEmpty else {
-                    self.nothingHeard(samples, purpose: purpose, target: target, saved: saved)
+                    self.nothingHeard(samples, purpose: purpose, target: target, saved: saved, styleID: styleID)
                     return
                 }
                 let result: PipelineResult
                 switch purpose {
                 case .dictate:
-                    let style = StyleResolver.style(bundleID: target?.bundleID, windowTitle: target?.windowTitle, settings: current)
+                    let style = self.style(
+                        bundleID: target?.bundleID, windowTitle: target?.windowTitle, settings: current, override: styleID
+                    )
                     let refiner = self.services.makeRefiner(current)
                     if refiner != nil, style.useModel { self.phase = .polishing }
                     var pipeline = DictationPipeline(
@@ -1097,7 +1212,7 @@ public final class DictationController {
                 }
                 guard id == self.session else { return }
                 guard !result.text.isEmpty else {
-                    self.nothingHeard(samples, purpose: purpose, target: target, saved: saved)
+                    self.nothingHeard(samples, purpose: purpose, target: target, saved: saved, styleID: styleID)
                     return
                 }
                 self.forgetFailed(saved)
@@ -1138,7 +1253,7 @@ public final class DictationController {
             } catch {
                 guard id == self.session else { return }
                 // The audio is kept so nothing has to be said twice.
-                self.keepForRetry(samples, reason: error.localizedDescription, purpose: purpose, target: target, saved: saved)
+                self.keepForRetry(samples, reason: error.localizedDescription, purpose: purpose, target: target, saved: saved, styleID: styleID)
                 self.show(.message(error.localizedDescription), for: 8)
             }
         }
@@ -1146,12 +1261,12 @@ public final class DictationController {
 
     /// Closes quietly after a short press; says so after a real attempt, and
     /// keeps the audio in case the detector was wrong.
-    private func nothingHeard(_ samples: [Float], purpose: Purpose, target: FocusSnapshot?, saved: UUID?) {
+    private func nothingHeard(_ samples: [Float], purpose: Purpose, target: FocusSnapshot?, saved: UUID?, styleID: String?) {
         guard samples.count >= SpeechAudio.sampleRate * 3 / 2 || saved != nil else {
             phase = .idle
             return
         }
-        keepForRetry(samples, reason: "No speech heard", purpose: purpose, target: target, saved: saved)
+        keepForRetry(samples, reason: "No speech heard", purpose: purpose, target: target, saved: saved, styleID: styleID)
         show(.message("No speech heard"), for: 2.5)
     }
 
@@ -1273,9 +1388,9 @@ public final class DictationController {
 
     /// Text must not arrive while the dictation key is still held down.
     private func waitForTriggerRelease() async {
-        guard awaitingRelease else { return }
-        awaitingRelease = false
-        for _ in 0..<50 where services.isTriggerDown(settings.value.trigger) {
+        guard let input = awaitingRelease else { return }
+        awaitingRelease = nil
+        for _ in 0..<50 where services.isInputDown(input) {
             try? await Task.sleep(for: .milliseconds(10))
         }
     }
@@ -1298,7 +1413,8 @@ public final class DictationController {
         tapTimer?.cancel()
         stopMeter()
         if phase == .recording { _ = services.recorder.stop() }
-        machine.reset()
+        resetKey()
+        styleOverrideID = nil
         handsFree = false
         hideTimer?.cancel()
         phase = .idle

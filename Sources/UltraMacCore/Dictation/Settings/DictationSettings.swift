@@ -90,7 +90,7 @@ public enum CleanupKind: String, Codable, CaseIterable, Sendable, Identifiable {
     }
 }
 
-/// The key that is held (or double-tapped) to dictate.
+/// A modifier key that is held (or double-tapped) to dictate.
 public enum TriggerKey: String, Codable, CaseIterable, Sendable, Identifiable {
     case fn
     case rightCommand
@@ -137,6 +137,11 @@ public enum TriggerKey: String, Codable, CaseIterable, Sendable, Identifiable {
         case .rightControl: 0x0000_2000
         case .none: 0
         }
+    }
+
+    /// Whether `flags` show this exact key down.
+    public func isDown(in flags: UInt64) -> Bool {
+        flags & flagMask != 0
     }
 }
 
@@ -185,7 +190,8 @@ public struct CloudEndpoint: Codable, Equatable, Sendable {
 public struct DictationSettings: Codable, Equatable, Sendable {
     public var engine: SpeechEngineKind = .parakeetV3
     public var cleanup: CleanupKind = .s1Apple
-    public var trigger: TriggerKey = .fn
+    /// The keys that start dictation, each with its own action.
+    public var triggers: [TriggerBinding] = [.primary(.fn)]
     public var doubleTapHandsFree = true
     /// BCP-47 identifier for Apple speech and cloud speech, or empty for automatic.
     public var language = ""
@@ -253,7 +259,15 @@ public struct DictationSettings: Codable, Equatable, Sendable {
         }
         engine = value(.engine, d.engine)
         cleanup = value(.cleanup, d.cleanup)
-        trigger = value(.trigger, d.trigger)
+        if c.contains(.triggers) {
+            triggers = value(.triggers, d.triggers)
+        } else if let legacy = try? decoder.container(keyedBy: LegacyKeys.self),
+                  let old = try? legacy.decodeIfPresent(TriggerKey.self, forKey: .trigger) {
+            // Older builds stored a single modifier key.
+            triggers = old == .none ? [] : [.primary(old)]
+        } else {
+            triggers = d.triggers
+        }
         doubleTapHandsFree = value(.doubleTapHandsFree, d.doubleTapHandsFree)
         language = value(.language, d.language)
         microphoneID = value(.microphoneID, d.microphoneID)
@@ -295,6 +309,20 @@ public struct DictationSettings: Codable, Equatable, Sendable {
         pasteWhereYouAre = value(.pasteWhereYouAre, d.pasteWhereYouAre)
         otherAudioLevel = value(.otherAudioLevel, d.otherAudioLevel)
     }
+
+    private enum LegacyKeys: CodingKey { case trigger }
+
+    /// The dictation keys that are switched on.
+    public var enabledTriggers: [TriggerBinding] {
+        triggers.filter { $0.isEnabled && $0.input != .modifier(.none) }
+    }
+
+    /// Whether fn / 🌐 is one of the dictation keys.
+    public var usesFn: Bool {
+        enabledTriggers.contains { $0.input == .modifier(.fn) }
+    }
+
+    public var primaryTrigger: TriggerBinding? { enabledTriggers.first }
 }
 
 /// Loads and saves `DictationSettings` as one JSON value in `UserDefaults`.
@@ -307,6 +335,9 @@ public final class DictationSettingsStore {
     private let defaults: UserDefaults
     /// Called after every change.
     @ObservationIgnored public var onChange: ((_ old: DictationSettings, _ new: DictationSettings) -> Void)?
+    /// Set while Settings waits for a new dictation key, so that pressing one
+    /// does not start dictating.
+    @ObservationIgnored var isCapturingKey = false
 
     public var value: DictationSettings {
         didSet {
