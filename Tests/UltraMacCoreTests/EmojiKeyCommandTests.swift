@@ -24,4 +24,11 @@ struct EmojiKeyCommandTests {
         #expect(EmojiKeyCommand(keyCode: 8, characters: "c", modifiers: [.command, .option]) == nil)
         #expect(EmojiKeyCommand(keyCode: 0, characters: "a", modifiers: []) == nil)
     }
+
+    @Test func mapsModeShortcuts() {
+        #expect(EmojiKeyCommand(keyCode: 18, characters: "1", modifiers: .command) == .showMode(.emoji))
+        #expect(EmojiKeyCommand(keyCode: 19, characters: "2", modifiers: .command) == .showMode(.gifs))
+        #expect(EmojiKeyCommand(keyCode: 19, characters: "2", modifiers: [.command, .shift]) == nil)
+        #expect(EmojiKeyCommand(keyCode: 19, characters: "2", modifiers: []) == nil)
+    }
 }

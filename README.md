@@ -54,6 +54,13 @@ slang. Return pastes into the front app and keeps your clipboard. ⌘K shows mor
 actions. When nothing matches, Apple Intelligence (macOS 26 or later) suggests a
 few emoji, best first.
 
+Press **⌘2** in the picker (⌘1 goes back) to search GIFs from
+[KLIPY](https://klipy.com). Save your own free key on the **Emoji & Symbols**
+page first ([get one](https://partner.klipy.com/)); until then nothing is sent.
+Only what you type in GIF mode goes to KLIPY, and a test key allows 100
+requests an hour. Return pastes the GIF and keeps your clipboard; ⌘C copies it
+and ⇧⌘C copies its link.
+
 **Screenshots** can copy text or QR codes from any part of the screen: press
 **⌃⌥⇧T** for Capture Text, in any language Vision supports. **Style
 Screenshots…** in the Screenshots menu opens the style editor for one or more

@@ -18,11 +18,20 @@ final class EmojiPanelController: NSObject, NSWindowDelegate {
         frequency: EmojiFrequencyStore,
         suggester: (any EmojiSuggesting)?,
         suggestionsEnabled: @escaping () -> Bool,
-        inserter: any TextInserting
+        inserter: any TextInserting,
+        makeGIFProvider: @escaping () -> (any GIFProviding)?,
+        gifPaster: any GIFPasting,
+        mode: PickerMode = .emoji
     ) {
         close()
         let panel = self.panel ?? makePanel()
         self.panel = panel
+        let gifs = GIFPanelModel(
+            makeProvider: makeGIFProvider,
+            loader: GIFMediaLoader(allows: { KlipyGIFProvider.isMediaURL($0) }),
+            paster: gifPaster,
+            close: { [weak self] in self?.close() }
+        )
         let model = EmojiPanelModel(
             engine: engine,
             frequency: frequency,
@@ -33,7 +42,8 @@ final class EmojiPanelController: NSObject, NSWindowDelegate {
                 inserter.copy(string)
                 self?.close()
             },
-            close: { [weak self] in self?.close() }
+            close: { [weak self] in self?.close() },
+            gifs: gifs
         )
         self.model = model
 
@@ -49,16 +59,33 @@ final class EmojiPanelController: NSObject, NSWindowDelegate {
         panel.contentView = background
         hostingView = hosting
         model.showActions = { [weak hosting, weak model] in
-            guard let hosting, let model, let selected = model.selected else { return }
-            let menu = emojiActionsMenu(for: selected, model: model)
+            guard let hosting, let model else { return }
+            let menu: NSMenu
+            switch model.mode {
+            case .emoji:
+                guard let selected = model.selected else { return }
+                menu = emojiActionsMenu(for: selected, model: model)
+            case .gifs:
+                guard let gifs = model.gifs, let selected = gifs.selected else { return }
+                menu = gifActionsMenu(for: selected, model: gifs)
+            }
             menu.popUp(positioning: nil, at: NSPoint(x: max(0, hosting.bounds.maxX - 240),
                                             y: hosting.isFlipped ? hosting.bounds.maxY - 36 : 36), in: hosting)
+        }
+
+        model.restoreCursor = { [weak hosting] in
+            // After the click that asked for it has finished with the focus.
+            Task { @MainActor in
+                hosting.flatMap { Self.searchField(in: $0) }?.takeCursor(selectingAll: false)
+            }
         }
 
         panel.centreOnPointerScreen(minimumSize: Self.minimumSize)
         installKeyMonitor(for: panel, model: model)
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // Set once the panel is up: GIF mode may ask for the Keychain.
+        model.mode = mode
         model.focusSearch()
     }
 
@@ -72,6 +99,9 @@ final class EmojiPanelController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) { close() }
+
+    /// Someone who has moved on should not have a GIF pasted where they went.
+    func windowDidResignKey(_ notification: Notification) { model?.gifs?.cancelPreparing() }
 
     private func makePanel() -> KeyablePanel {
         let panel = KeyablePanel(

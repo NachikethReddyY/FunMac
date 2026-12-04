@@ -1,5 +1,8 @@
 import AppKit
 
+/// What the picker searches.
+public enum PickerMode: Equatable, Sendable { case emoji, gifs }
+
 /// Keyboard commands handled by the emoji panel. Unmapped keys remain in the
 /// search field.
 public enum EmojiKeyCommand: Equatable, Sendable {
@@ -7,6 +10,7 @@ public enum EmojiKeyCommand: Equatable, Sendable {
     case paste, copy, copyName, showActions, suggest
     case cycleCategory(backwards: Bool)
     case focusSearch
+    case showMode(PickerMode)
     case escape
 
     public init?(keyCode: UInt16, characters: String?, modifiers: NSEvent.ModifierFlags) {
@@ -27,6 +31,8 @@ public enum EmojiKeyCommand: Equatable, Sendable {
             case "k" where held == [.command]: self = .showActions
             case "i" where held == [.command]: self = .suggest
             case "f" where held == [.command]: self = .focusSearch
+            case "1" where held == [.command]: self = .showMode(.emoji)
+            case "2" where held == [.command]: self = .showMode(.gifs)
             default: return nil
             }
         default: return nil

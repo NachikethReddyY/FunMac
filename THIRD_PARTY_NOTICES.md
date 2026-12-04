@@ -125,3 +125,10 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
+
+## GIF search
+
+GIF search calls the [KLIPY](https://klipy.com) API with the person's own key,
+and shows "Search KLIPY" and "Powered by KLIPY" as its
+[attribution rules](https://docs.klipy.com/attribution) ask. No KLIPY code,
+artwork or GIFs are bundled.

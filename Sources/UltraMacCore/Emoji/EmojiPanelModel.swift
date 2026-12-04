@@ -15,7 +15,21 @@ final class EmojiPanelModel {
     }
 
     var query = "" {
-        didSet { if query != oldValue { reload(resetSelection: true); scheduleSuggestion() } }
+        didSet {
+            guard query != oldValue else { return }
+            // The GIF model sees the query only in GIF mode, so typing in emoji
+            // mode never reaches the network.
+            if mode == .gifs {
+                gifs?.query = query
+            } else {
+                reload(resetSelection: true)
+                scheduleSuggestion()
+            }
+        }
+    }
+    /// The query carries over from one mode to the other.
+    var mode: PickerMode = .emoji {
+        didSet { if mode != oldValue { modeChanged() } }
     }
     var category: EmojiCategory? {
         didSet { if category != oldValue { reload(resetSelection: true); scheduleSuggestion() } }
@@ -27,6 +41,8 @@ final class EmojiPanelModel {
     private(set) var selection = EmojiGridSelection(sectionCounts: [], columns: 10)
     private(set) var suggestion: Suggestion = .idle
 
+    @ObservationIgnored let gifs: GIFPanelModel?
+    @ObservationIgnored private var queryWhenLeft = ""
     @ObservationIgnored private let engine: EmojiSearchEngine
     @ObservationIgnored private let frequency: EmojiFrequencyStore
     @ObservationIgnored private let suggester: (any EmojiSuggesting)?
@@ -41,6 +57,8 @@ final class EmojiPanelModel {
     @ObservationIgnored private var cacheOrder: [String] = []
     @ObservationIgnored var focusSearch: () -> Void = {}
     @ObservationIgnored var showActions: () -> Void = {}
+    /// Puts the keyboard back in the search field without selecting its text.
+    @ObservationIgnored var restoreCursor: () -> Void = {}
 
     init(
         engine: EmojiSearchEngine,
@@ -51,8 +69,10 @@ final class EmojiPanelModel {
         insert: @escaping (EmojiRecord) -> Void,
         copy: @escaping (String) -> Void,
         close: @escaping () -> Void,
-        debounce: Duration = .milliseconds(350)
+        debounce: Duration = .milliseconds(350),
+        gifs: GIFPanelModel? = nil
     ) {
+        self.gifs = gifs
         self.engine = engine
         self.frequency = frequency
         self.suggester = suggester
@@ -79,6 +99,19 @@ final class EmojiPanelModel {
     }
 
     func perform(_ command: EmojiKeyCommand) {
+        if case .showMode(let wanted) = command {
+            mode = wanted
+            return
+        }
+        if mode == .gifs, let gifs {
+            switch command {
+            case .showActions: showActions()
+            case .focusSearch: focusSearch()
+            case .escape: if !gifs.perform(command) { clearOrClose() }
+            default: gifs.perform(command)
+            }
+            return
+        }
         switch command {
         case .move(let direction): selection.move(direction)
         case .paste: if let selected { perform(.paste, on: selected) }
@@ -92,8 +125,36 @@ final class EmojiPanelModel {
             let current = categories.firstIndex(of: category) ?? 0
             let next = (current + (backwards ? categories.count - 1 : 1)) % categories.count
             category = categories[next]
-        case .escape:
-            if query.isEmpty { close() } else { query = "" }
+        case .escape: clearOrClose()
+        case .showMode: break
+        }
+    }
+
+    private func clearOrClose() {
+        if query.isEmpty { close() } else { query = "" }
+    }
+
+    private func modeChanged() {
+        switch mode {
+        case .gifs:
+            guard let gifs else {
+                mode = .emoji
+                return
+            }
+            queryWhenLeft = query
+            suggestionTask?.cancel()
+            suggestionTask = nil
+            if suggestion == .thinking { suggestion = .idle }
+            gifs.query = query
+            gifs.activate()
+        case .emoji:
+            gifs?.deactivate()
+            if query != queryWhenLeft {
+                reload(resetSelection: true)
+                scheduleSuggestion()
+            } else if sections.isEmpty {
+                scheduleSuggestion()
+            }
         }
     }
 
@@ -124,7 +185,11 @@ final class EmojiPanelModel {
         launchSuggestion(for: query, suggester: suggester)
     }
 
-    func cancel() { suggestionTask?.cancel(); suggestionTask = nil }
+    func cancel() {
+        suggestionTask?.cancel()
+        suggestionTask = nil
+        gifs?.cancel()
+    }
 
     private func reload(resetSelection: Bool) {
         let oldIndex = selection.index

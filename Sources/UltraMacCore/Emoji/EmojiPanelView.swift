@@ -9,38 +9,67 @@ struct EmojiPanelView: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
+                if model.gifs != nil { modePicker }
                 PanelSearchField(
                     text: model.query,
-                    placeholder: "Search Emoji & Symbols",
+                    placeholder: gifs?.searchPlaceholder ?? "Search Emoji & Symbols",
                     onChange: { model.query = $0 },
                     registerFocus: { model.focusSearch = $0 }
                 )
-                Picker("Category", selection: $model.category) {
-                    Text("All").tag(Optional<EmojiCategory>.none)
-                    ForEach(EmojiCategory.allCases.filter(\.isEmoji), id: \.self) { category in
-                        Text(category.title).tag(Optional(category))
-                    }
-                    Divider()
-                    ForEach(EmojiCategory.allCases.filter { !$0.isEmoji }, id: \.self) { category in
-                        Text(category.title).tag(Optional(category))
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .fixedSize()
+                if gifs == nil { categoryPicker }
             }
 
-            if model.sections.isEmpty {
-                emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let gifs {
+                GIFGridView(model: gifs)
+                gifFooter(gifs)
             } else {
-                grid
+                if model.sections.isEmpty {
+                    emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    grid
+                }
+                footer
             }
-
-            footer
         }
         .padding([.horizontal, .bottom], 12)
         .padding(.top, 4)
         .frame(minWidth: 480, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
+    }
+
+    /// The GIF model while GIF mode is showing.
+    private var gifs: GIFPanelModel? { model.mode == .gifs ? model.gifs : nil }
+
+    private var modePicker: some View {
+        Picker("Mode", selection: Binding(
+            get: { model.mode },
+            set: {
+                model.mode = $0
+                model.restoreCursor()
+            }
+        )) {
+            Text("Emoji").tag(PickerMode.emoji)
+            Text("GIFs").tag(PickerMode.gifs)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("⌘1 / ⌘2")
+    }
+
+    private var categoryPicker: some View {
+        Picker("Category", selection: $model.category) {
+            Text("All").tag(Optional<EmojiCategory>.none)
+            ForEach(EmojiCategory.allCases.filter(\.isEmoji), id: \.self) { category in
+                Text(category.title).tag(Optional(category))
+            }
+            Divider()
+            ForEach(EmojiCategory.allCases.filter { !$0.isEmoji }, id: \.self) { category in
+                Text(category.title).tag(Optional(category))
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .fixedSize()
     }
 
     private var grid: some View {
@@ -158,6 +187,35 @@ struct EmojiPanelView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+        }
+        .font(.subheadline)
+    }
+
+    private func gifFooter(_ gifs: GIFPanelModel) -> some View {
+        HStack(spacing: 8) {
+            if gifs.isPreparing {
+                ProgressView().controlSize(.small)
+                Text("Preparing GIF…").lineLimit(1)
+            } else if let notice = gifs.notice {
+                Text(notice).foregroundStyle(.red).lineLimit(2)
+            } else if gifs.pageFailed {
+                Text("Couldn't load more GIFs.").lineLimit(1)
+                Button("Try Again") { gifs.retry() }
+            } else if let selected = gifs.selected {
+                Text(selected.title.isEmpty ? "GIF" : selected.title).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if gifs.selected != nil {
+                Button("Actions") { model.showActions() }
+                    .keyboardShortcut("k", modifiers: .command)
+            }
+            Text(gifs.isPreparing ? "esc Cancel" : "↩ Paste   ⌘K Actions   esc Close")
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(gifs.attribution)
+                .foregroundStyle(.secondary)
+                .fixedSize()
         }
         .font(.subheadline)
     }

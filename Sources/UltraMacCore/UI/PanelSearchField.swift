@@ -55,6 +55,10 @@ struct PanelSearchField: NSViewRepresentable {
 
     func updateNSView(_ field: Field, context: Context) {
         context.coordinator.onChange = onChange
+        if field.placeholderString != placeholder {
+            field.placeholderString = placeholder
+            field.setAccessibilityLabel(placeholder)
+        }
         if field.stringValue != text { field.stringValue = text }
     }
 }
