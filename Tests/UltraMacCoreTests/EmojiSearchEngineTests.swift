@@ -33,23 +33,11 @@ struct EmojiSearchEngineTests {
         #expect(cats.contains("😹"))
     }
 
-    @Test func relatedHintsComeFromSingleWords() async {
+    @Test func resolveKeepsTheModelsOrderAndShowsOnlyAFew() async {
         let engine = await engine()
-        #expect(engine.search("rainy mood zzqx").isEmpty)
-        #expect(engine.related(to: "rainy mood zzqx").contains { $0.name.contains("rain") })
-        #expect(engine.related(to: "the and").isEmpty)
-    }
-
-    @Test func resolvesKnownEmojiAndKeywordMatches() async {
-        let engine = await engine()
-        let records = engine.resolve(EmojiSuggestion(emoji: ["not an emoji", "❤️", "❤", "😂"], keywords: ["party"]), limit: 4)
-        #expect(records.first?.character == "❤️")
-        #expect(Set(records.map(\.character)).count == records.count)
-        #expect(records.contains { $0.character == "😂" })
-        #expect(records.contains { $0.name.contains("party") || $0.keywords.contains("party") })
-        #expect(engine.resolve(EmojiSuggestion(emoji: ["😀", "😂"], keywords: []), limit: 1).count == 1)
-        let expanded = engine.resolve(EmojiSuggestion(emoji: [], keywords: ["end"]))
-        #expect(expanded.count <= 3 && expanded.allSatisfy(\.category.isEmoji))
+        let answer = EmojiSuggestion(emoji: ["🤧", "not an emoji", "🌡", "🤒", "🤧", "😷", "🤕", "🤢", "😂"])
+        #expect(engine.resolve(answer).map(\.character) == ["🤧", "🌡️", "🤒", "😷", "🤕"])
+        #expect(engine.resolve(answer, limit: 1).map(\.character) == ["🤧"])
     }
 
     @Test func mixedCatalogSearchIsFast() async {

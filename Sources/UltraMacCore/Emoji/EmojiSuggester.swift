@@ -2,51 +2,36 @@ import Foundation
 import FoundationModels
 
 public struct EmojiSuggestion: Equatable, Sendable {
+    /// Best fit first.
     public var emoji: [String]
-    public var keywords: [String]
-    public init(emoji: [String], keywords: [String]) {
+    /// What the model took the search to mean, in a few words.
+    public var meaning: String
+    public init(emoji: [String], meaning: String = "") {
         self.emoji = emoji
-        self.keywords = keywords
-    }
-}
-
-/// What the on-device model is told besides the typed words.
-public struct EmojiSuggestionContext: Equatable, Sendable {
-    /// Loose local matches, as "emoji name".
-    public var related: [String]
-    /// What this person pastes most, as "emoji name".
-    public var frequent: [String]
-    public init(related: [String] = [], frequent: [String] = []) {
-        self.related = related
-        self.frequent = frequent
-    }
-
-    func prompt(for query: String) -> String {
-        var lines = ["Search: \(query.prefix(200))"]
-        if !related.isEmpty { lines.append("Loosely related: " + related.joined(separator: "; ")) }
-        if !frequent.isEmpty { lines.append("Often used: " + frequent.joined(separator: "; ")) }
-        return lines.joined(separator: "\n")
+        self.meaning = meaning
     }
 }
 
 public protocol EmojiSuggesting: Sendable {
     func prewarm() async
-    func suggest(for query: String, context: EmojiSuggestionContext) async throws -> EmojiSuggestion
+    func suggest(for query: String) async throws -> EmojiSuggestion
 }
 
 @available(macOS 26.0, *)
 @Generable
 private struct EmojiAnswer {
-    @Guide(description: "Up to 6 standard Unicode emoji that best express the request, best first", .count(0...6))
+    // Generated first, so the emoji are chosen for the meaning and idioms
+    // like "break a leg" are not read word by word.
+    @Guide(description: "What the person means, in a few plain words")
+    var meaning: String
+    @Guide(description: "3 to 5 emoji for that meaning, ordered from the best fit to the weakest", .count(3...5))
     var emoji: [String]
-    @Guide(description: "Up to 4 simple English words someone would search an emoji picker with, such as laugh or celebrate", .count(0...4))
-    var keywords: [String]
 }
 
 @available(macOS 26.0, *)
 public actor AppleEmojiSuggester: EmojiSuggesting {
     private static let instructions = """
-        Someone searched an emoji picker. Suggest the standard Unicode emoji closest to what the search means, not just its literal words. The "Loosely related" and "Often used" lists are only hints: ignore any that do not fit the meaning. Return only emoji and short English search words in the requested fields.
+        You pick emoji for a search in an emoji picker. Judge what the words mean, including idioms, not the literal words. Order the emoji by how likely a person typing this wants to send them: the first is the single best. Prefer faces and gestures that show the feeling. Leave out weak or merely literal matches.
         """
     private var warmSession: LanguageModelSession?
 
@@ -59,18 +44,20 @@ public actor AppleEmojiSuggester: EmojiSuggesting {
         warmSession = session
     }
 
-    public func suggest(for query: String, context: EmojiSuggestionContext) async throws -> EmojiSuggestion {
+    public func suggest(for query: String) async throws -> EmojiSuggestion {
         guard LocalModelStatus.current == .available else { throw SuggesterError.modelUnavailable }
         // Each query gets a fresh context so prior user searches cannot affect it.
+        // The prewarmed session is only held to keep the model loaded: answering
+        // from it gave noticeably worse picks for idioms on macOS 27.
         let session = LanguageModelSession(instructions: Self.instructions)
         // The macOS 27 SDK renamed this argument; older SDKs only have `sampling`.
         #if compiler(>=6.4)
-        let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 80)
+        let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 120)
         #else
-        let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: 80)
+        let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: 120)
         #endif
-        let response = try await session.respond(to: context.prompt(for: query), generating: EmojiAnswer.self, options: options)
-        return EmojiSuggestion(emoji: response.content.emoji, keywords: response.content.keywords)
+        let response = try await session.respond(to: "Search: \(query.prefix(200))", generating: EmojiAnswer.self, options: options)
+        return EmojiSuggestion(emoji: response.content.emoji, meaning: response.content.meaning)
     }
 
     private enum SuggesterError: Error { case modelUnavailable }

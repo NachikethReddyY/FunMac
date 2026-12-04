@@ -17,7 +17,7 @@ struct EmojiPanelModelTests {
     }
 
     @Test func matchingQueryDoesNotCallSuggesterAndEmptyResultDoes() async {
-        let fake = FakeEmojiSuggester(answer: EmojiSuggestion(emoji: ["🌧️"], keywords: []))
+        let fake = FakeEmojiSuggester(answer: EmojiSuggestion(emoji: ["🌧️"]))
         let model = makeModel(suggester: fake)
         model.query = "smile"
         try? await Task.sleep(for: .milliseconds(40))
@@ -30,7 +30,7 @@ struct EmojiPanelModelTests {
     }
 
     @Test func fastTypingCancelsAnEarlierSuggestionAndTabCyclesCategories() async {
-        let fake = FakeEmojiSuggester(answer: EmojiSuggestion(emoji: ["🌧️"], keywords: []))
+        let fake = FakeEmojiSuggester(answer: EmojiSuggestion(emoji: ["🌧️"]))
         let model = makeModel(suggester: fake)
         model.query = "weatherunknown"
         model.query = "smile"
@@ -44,7 +44,7 @@ struct EmojiPanelModelTests {
     }
 
     @Test func unavailableOrDisabledSuggestionsDoNotCallModel() async {
-        let fake = FakeEmojiSuggester(answer: EmojiSuggestion(emoji: [], keywords: []))
+        let fake = FakeEmojiSuggester(answer: EmojiSuggestion(emoji: []))
         let unavailable = makeModel(suggester: fake, status: .notReady)
         unavailable.query = "weatherunknown"
         #expect(unavailable.suggestion == .unavailable("Apple Intelligence is still getting ready. Try again later."))
@@ -55,7 +55,7 @@ struct EmojiPanelModelTests {
     }
 
     @Test func failedSuggestionBecomesNoneAndSuggestNowWorksWithMatches() async {
-        let fake = FakeEmojiSuggester(answer: EmojiSuggestion(emoji: [], keywords: []), shouldThrow: true)
+        let fake = FakeEmojiSuggester(answer: EmojiSuggestion(emoji: []), shouldThrow: true)
         let model = makeModel(suggester: fake)
         model.query = "weatherunknown"
         await waitUntil { model.suggestion == .none }
@@ -95,6 +95,16 @@ struct EmojiPanelModelTests {
         #expect(model.selected?.character == "😀")
         model.query = "face"
         #expect(model.selection.index == 0)
+    }
+
+    @Test func suggestionsKeepTheirOrderSelectTheBestAndSayWhatWasUnderstood() async {
+        let fake = FakeEmojiSuggester(answer: EmojiSuggestion(emoji: ["😊", "😀"], meaning: "Feeling glad."))
+        let model = makeModel(suggester: fake)
+        model.query = "weatherunknown"
+        await waitUntil { model.suggestion == .found }
+        #expect(model.sections.first?.title == "Suggested · Feeling glad")
+        #expect(model.sections.first?.records.map(\.character) == ["😊", "😀"])
+        #expect(model.selected?.character == "😊")
     }
 
     private var catalog: EmojiCatalog {
@@ -141,7 +151,7 @@ private actor FakeEmojiSuggester: EmojiSuggesting {
     }
 
     func prewarm() async {}
-    func suggest(for query: String, context: EmojiSuggestionContext) async throws -> EmojiSuggestion {
+    func suggest(for query: String) async throws -> EmojiSuggestion {
         calls += 1
         if shouldThrow { throw TestError.failed }
         return answer

@@ -86,25 +86,13 @@ public struct EmojiSearchEngine: Sendable {
         return results
     }
 
-    public func resolve(_ suggestion: EmojiSuggestion, limit: Int = 12) -> [EmojiRecord] {
-        guard limit > 0 else { return [] }
+    /// Turns an AI answer into catalog records, keeping its best-first order.
+    /// Unknown strings and repeats are dropped.
+    public func resolve(_ suggestion: EmojiSuggestion, limit: Int = 5) -> [EmojiRecord] {
         var seen = Set<String>()
-        var result: [EmojiRecord] = []
-        for candidate in suggestion.emoji {
-            guard let record = catalog.record(for: candidate), seen.insert(record.id).inserted else { continue }
-            result.append(record)
-            if result.count == limit { return result }
-        }
-        // A few emoji per search word: a word like "end" also matches many
-        // unrelated symbols.
-        for word in suggestion.keywords {
-            let matches = search(word).lazy.filter(\.category.isEmoji).prefix(3)
-            for record in matches where seen.insert(record.id).inserted {
-                result.append(record)
-                if result.count == limit { return result }
-            }
-        }
-        return result
+        return Array(suggestion.emoji.compactMap { catalog.record(for: $0) }
+            .filter { seen.insert($0.id).inserted }
+            .prefix(max(0, limit)))
     }
 
     private static func score(token: String, fullQuery: String, isFirstToken: Bool, item: IndexedRecord) -> Double {
@@ -137,28 +125,6 @@ public struct EmojiSearchEngine: Sendable {
         haystack.withUnsafeBufferPointer { hay in
             needle.withUnsafeBufferPointer { strstr(hay.baseAddress!, $0.baseAddress!) != nil }
         }
-    }
-
-    private static let fillerWords: Set<String> = [
-        "and", "are", "for", "from", "have", "into", "its", "just", "like", "that", "the",
-        "this", "very", "was", "with", "you", "your",
-    ]
-
-    /// Loose matches on any word of a query that matched nothing as a whole,
-    /// offered to the on-device model as hints.
-    public func related(to query: String, limit: Int = 24) -> [EmojiRecord] {
-        let words = Self.fold(query).split(whereSeparator: \.isWhitespace).map(String.init)
-            .filter { $0.count >= 3 && !Self.fillerWords.contains($0) }
-        var seen = Set<String>()
-        var result: [EmojiRecord] = []
-        for word in words {
-            var matches = search(word, limit: 6)
-            if word.count >= 5 { matches += search(String(word.prefix(4)), limit: 4) }
-            for record in matches where result.count < limit && seen.insert(record.id).inserted {
-                result.append(record)
-            }
-        }
-        return result
     }
 
     private static func fold(_ string: String) -> String {

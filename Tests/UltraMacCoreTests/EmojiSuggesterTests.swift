@@ -15,12 +15,9 @@ struct EmojiSuggesterTests {
         #expect(EmojiSuggestions.makeDefault() != nil)
         let suggester = AppleEmojiSuggester()
         await suggester.prewarm()
-        let result = try await suggester.suggest(
-            for: "under the weather",
-            context: EmojiSuggestionContext(related: ["🌧️ cloud with rain", "🤒 face with thermometer"],
-                                            frequent: ["😂 face with tears of joy"]))
-        print("[emoji suggestion] emoji=\(result.emoji) keywords=\(result.keywords)")
-        #expect(!result.emoji.isEmpty || !result.keywords.isEmpty)
+        let result = try await suggester.suggest(for: "under the weather")
+        print("[emoji suggestion] emoji=\(result.emoji) meaning=\(result.meaning)")
+        #expect(!result.emoji.isEmpty)
         let catalog = await EmojiCatalog.load(canRender: { _ in true })
         #expect(!EmojiSearchEngine(catalog: catalog).resolve(result).isEmpty)
     }

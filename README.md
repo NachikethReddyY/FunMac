@@ -51,8 +51,8 @@ menu and right-click menu hold the same commands.
 Install and enable **Emoji & Symbols** from **Features**. Press **⌃⌥.** to
 search emoji and Unicode symbols (arrows, math, currency, ⌘⌥⇧…) by name or
 slang. Return pastes into the front app and keeps your clipboard. ⌘K shows more
-actions. When nothing matches, Apple Intelligence (macOS 26 or later) suggests
-the closest emoji.
+actions. When nothing matches, Apple Intelligence (macOS 26 or later) suggests a
+few emoji, best first.
 
 **Screenshots** can copy text or QR codes from any part of the screen: press
 **⌃⌥⇧T** for Capture Text, in any language Vision supports. **Style

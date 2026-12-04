@@ -37,7 +37,7 @@ final class EmojiPanelModel {
     @ObservationIgnored private let close: () -> Void
     @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private var suggestionTask: Task<Void, Never>?
-    @ObservationIgnored private var cache: [String: [EmojiRecord]] = [:]
+    @ObservationIgnored private var cache: [String: Section] = [:]
     @ObservationIgnored private var cacheOrder: [String] = []
     @ObservationIgnored var focusSearch: () -> Void = {}
     @ObservationIgnored var showActions: () -> Void = {}
@@ -180,16 +180,11 @@ final class EmojiPanelModel {
         let key = cacheKey ?? text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
         suggestionTask?.cancel()
         suggestion = .thinking
-        let context = EmojiSuggestionContext(
-            related: engine.related(to: text).map { "\($0.character) \($0.name)" },
-            frequent: frequency.frequent(limit: 10).compactMap { engine.catalog.record(for: $0) }
-                .map { "\($0.character) \($0.name)" }
-        )
         suggestionTask = Task { [weak self] in
             do {
                 await suggester.prewarm()
                 let answer = try await withThrowingTaskGroup(of: EmojiSuggestion?.self) { group in
-                    group.addTask { try await suggester.suggest(for: text, context: context) }
+                    group.addTask { try await suggester.suggest(for: text) }
                     group.addTask {
                         try await Task.sleep(for: EmojiSuggestions.timeout)
                         return nil
@@ -200,11 +195,12 @@ final class EmojiPanelModel {
                 }
                 guard !Task.isCancelled, let self else { return }
                 let records = answer.map { self.engine.resolve($0) } ?? []
-                self.cache[key] = records
+                let section = Self.suggestedSection(records, meaning: answer?.meaning ?? "")
+                self.cache[key] = section
                 self.cacheOrder.removeAll { $0 == key }
                 self.cacheOrder.append(key)
                 if self.cacheOrder.count > 50 { self.cache[ self.cacheOrder.removeFirst() ] = nil }
-                self.install(records)
+                self.install(section)
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.suggestion = .none
@@ -212,9 +208,17 @@ final class EmojiPanelModel {
         }
     }
 
-    private func install(_ records: [EmojiRecord]) {
+    /// The title says what the model understood, so a wrong guess is visible.
+    private static func suggestedSection(_ records: [EmojiRecord], meaning: String) -> Section {
+        let meaning = meaning.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        return Section(id: "suggested", title: meaning.isEmpty ? "Suggested" : "Suggested · \(meaning.prefix(60))",
+                       records: records)
+    }
+
+    private func install(_ section: Section) {
+        let records = section.records
         sections.removeAll { $0.id == "suggested" }
-        if !records.isEmpty { sections.insert(Section(id: "suggested", title: "Suggested", records: records), at: 0) }
+        if !records.isEmpty { sections.insert(section, at: 0) }
         suggestion = records.isEmpty ? .none : .found
         selection.relayout(sectionCounts: sections.map { $0.records.count }, columns: columns)
         if !records.isEmpty { selection.select(index: 0) }
